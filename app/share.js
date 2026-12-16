@@ -64,7 +64,33 @@ async function handleSharedItems() {
     }
 }
 
+// "Abrir na IDE" from KodeWeb Explorer: ./#open=<absolute path>&line=N
+// (in the hash, so the path never reaches server logs).
+async function handleOpenFromHash() {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const abs = hash.get('open');
+    if (!abs) return;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    const fd = new FormData();
+    fd.append('action', 'file_locate');
+    fd.append('abs_path', abs);
+    try {
+        const res = await fetch(getApiUrl('file_locate'), { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message || 'Erro');
+        const line = parseInt(hash.get('line') || '0', 10);
+        if (line > 0 && typeof openSearchResult === 'function') await openSearchResult(data.path, data.name, line, 0);
+        else await openFile(data.path, data.name);
+        if (typeof setMobileView === 'function' && isMobileLayout()) setMobileView('editor');
+    } catch (err) {
+        showToast('Não foi possível abrir o arquivo: ' + err.message, 'error');
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-    // After the saved tabs, so the shared ones end up active.
+    // After the saved tabs, so the shared/opened ones end up active.
     setTimeout(handleSharedItems, 600);
+    setTimeout(handleOpenFromHash, 650);
 });
+// Already-open IDE tab: the Explorer reuses it and only the hash changes
+window.addEventListener('hashchange', handleOpenFromHash);

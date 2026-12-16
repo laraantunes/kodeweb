@@ -42,6 +42,22 @@ try {
             echo json_encode(['success' => true, 'files' => $items]);
             break;
 
+        // "Abrir na IDE" vindo do KodeWeb Explorer: caminho absoluto -> caminho no workspace
+        case 'file_locate':
+            $real = realpath((string)($_POST['abs_path'] ?? ''));
+            $root = rtrim(realpath(WORKSPACE_ROOT) ?: WORKSPACE_ROOT, '/\\');
+            $norm = fn($p) => str_replace('\\', '/', $p);
+            $cmp = PHP_OS_FAMILY === 'Windows' ? 'strncasecmp' : 'strncmp';
+            if ($real === false || !is_file($real)) {
+                throw new Exception("Arquivo não encontrado.");
+            }
+            if ($cmp($norm($real), $norm($root) . '/', strlen($root) + 1) !== 0) {
+                throw new Exception("Este arquivo está fora do workspace da IDE.");
+            }
+            $rel = ltrim(substr($real, strlen($root)), '/\\');
+            echo json_encode(['success' => true, 'path' => $rel, 'name' => basename($real)]);
+            break;
+
         case 'file_read':
             $relativePath = $_POST['path'] ?? $_GET['path'] ?? '';
             
