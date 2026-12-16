@@ -1720,6 +1720,8 @@ body {
 
     .modal-content { width: 95vw !important; max-width: 95vw !important; max-height: 88dvh; overflow-y: auto; }
     .git-diff-modal .modal-content { width: 100vw !important; height: 92dvh; }
+    .options-tabs { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 4px !important; }
+    .options-tabs .db-tab-btn { padding: 8px 4px; font-size: 13px; }
     .git-sbs td.ln { width: 30px; }
 
     /* Git explorer: one column */
@@ -1739,6 +1741,7 @@ body {
     .panel-toggles { max-height: calc(100dvh - var(--header-height) - 12px); overflow-y: auto; }
     .modal-content { max-height: 94dvh; }
     .git-diff-modal .modal-content { height: 96dvh; }
+    .options-tabs { grid-template-columns: repeat(6, 1fr); }
     /* Wide enough for the Git explorer's two columns */
     #git-explorer-container > div[style*="display: flex; gap: 20px"] { flex-direction: row; }
     #git-explorer-container > div[style*="display: flex; gap: 20px"] > div { min-height: 0; }

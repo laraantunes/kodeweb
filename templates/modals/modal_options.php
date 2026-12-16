@@ -3,7 +3,7 @@
     <div class="modal-content" style="width: 500px; max-width: 95%; max-height: 80vh; display: flex; flex-direction: column;">
         <h3 class="modal-header">Opções</h3>
         
-        <div class="db-table-tabs" style="margin-bottom: 15px; justify-content: flex-start; gap: 10px;">
+        <div class="db-table-tabs options-tabs" style="margin-bottom: 15px; justify-content: flex-start; gap: 10px;">
             <button class="db-tab-btn active" id="options-tab-conn-btn" onclick="switchOptionsTab('conn')" style="border-radius: 4px;">Conexões</button>
             <button class="db-tab-btn" id="options-tab-env-btn" onclick="switchOptionsTab('env')" style="border-radius: 4px;">Ambiente</button>
             <button class="db-tab-btn" id="options-tab-editor-btn" onclick="switchOptionsTab('editor')" style="border-radius: 4px;">Editor</button>
