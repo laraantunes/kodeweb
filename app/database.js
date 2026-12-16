@@ -72,7 +72,7 @@ async function loadDbConnectionsModalList() {
                 
                 li.innerHTML = `
                     <div style="font-size: 14px; font-weight: bold; color: var(--text-primary);">
-                        <span style="color: var(--accent-primary); margin-right: 5px;">🗄️</span> ${conn.name}
+                        <span style="color: var(--accent-primary); margin-right: 5px;">🗄️</span> ${escapeHTML(conn.name)}
                         <div style="font-size: 11px; color: var(--text-muted); font-weight: normal;">${conn.driver} ${conn.driver !== 'sqlite' ? '- ' + conn.host : ''}</div>
                     </div>
                     <div style="display: flex; gap: 5px;">

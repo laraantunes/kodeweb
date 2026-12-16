@@ -17,13 +17,32 @@ class TerminalServer implements MessageComponentInterface {
         $this->processes = [];
     }
 
+    /** Accepts the connection only with a fresh one-time ticket from start-server.php. */
+    private function ticketValid(ConnectionInterface $conn) {
+        if (!isset($conn->httpRequest)) return false;
+        parse_str((string)$conn->httpRequest->getUri()->getQuery(), $query);
+        $ticket = $query['t'] ?? '';
+        if (!is_string($ticket) || !preg_match('/^[a-f0-9]{64}$/', $ticket)) return false;
+        $file = dirname(dirname(__DIR__)) . '/data/ws_tickets/' . hash('sha256', $ticket);
+        if (!is_file($file)) return false;
+        $created = (int)file_get_contents($file);
+        @unlink($file); // single use
+        return $created >= time() - 60;
+    }
+
     public function onOpen(ConnectionInterface $conn) {
+        if (!$this->ticketValid($conn)) {
+            $conn->send(json_encode(['type' => 'error', 'message' => 'Acesso negado ao terminal. Recarregue a página.']));
+            $conn->close();
+            return;
+        }
         $this->clients->attach($conn);
         $this->processes[$conn->resourceId] = [];
         echo "New connection! ({$conn->resourceId})\n";
     }
 
     public function onMessage(ConnectionInterface $from, $msg) {
+        if (!$this->clients->contains($from)) return;
         $data = json_decode($msg, true);
         
         if (isset($data['type']) && $data['type'] === 'start') {
@@ -31,6 +50,10 @@ class TerminalServer implements MessageComponentInterface {
             // Check for SSH Connection
             if (isset($data['connection_id']) && !empty($data['connection_id'])) {
                 $connId = $data['connection_id'];
+                if (!is_string($connId) || !preg_match('/^[A-Za-z0-9_]{1,64}$/', $connId)) {
+                    $from->send(json_encode(['type' => 'error', 'message' => 'Conexão SSH inválida.']));
+                    return;
+                }
                 
                 require_once dirname(dirname(__DIR__)) . '/encryption.php';
                 $rootDir = dirname(dirname(__DIR__));

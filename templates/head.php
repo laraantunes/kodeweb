@@ -4,10 +4,11 @@
     <title>KodeWeb IDE</title>
     <!-- Favicon link -->
     <link rel="icon" type="image/svg+xml" href="logo.svg">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="<?= kw_asset('style.css') ?>">
+    <meta name="csrf-token" content="<?= htmlspecialchars(kodeweb_csrf_token()) ?>">
     
     <!-- PWA configuration -->
-    <link rel="manifest" href="manifest.json?v=<?= urlencode($app_version ?? '2.7.1') ?>">
+    <link rel="manifest" href="manifest.json?v=<?= urlencode($app_version) ?>">
     <meta name="theme-color" content="#140523">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,17 +19,18 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.32.7/ace.js" referrerpolicy="no-referrer"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.32.7/ext-language_tools.min.js" referrerpolicy="no-referrer"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js" referrerpolicy="no-referrer"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js" referrerpolicy="no-referrer"></script>
     
     <script>
         const CURRENT_USERNAME = <?= json_encode($current_username) ?>;
         const EDITOR_THEME = <?= json_encode($editor_theme) ?>;
-        const APP_VERSION = <?= json_encode($app_version ?? 'v2.7.3') ?>;
+        const APP_VERSION = <?= json_encode($app_version ?? 'v2.8.0') ?>;
     </script>
     <?php
     foreach ($active_plugins as $plugin) {
         if (!empty($plugin['css']) && is_array($plugin['css'])) {
             foreach ($plugin['css'] as $css) {
-                echo '<link rel="stylesheet" href="plugins/' . htmlspecialchars($plugin['folder']) . '/' . htmlspecialchars($css) . '?v=' . time() . '">' . "\n";
+                echo '<link rel="stylesheet" href="' . kw_asset('plugins/' . $plugin['folder'] . '/' . $css) . '">' . "\n";
             }
         }
     }

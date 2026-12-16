@@ -16,17 +16,70 @@ if (isset($env['WORKSPACE_PATH']) && trim($env['WORKSPACE_PATH']) !== '') {
 }
 define('WORKSPACE_ROOT', realpath($workspace_path) ?: $workspace_path);
 
-// Helper function to resolve relative paths safely within the workspace
+class KodeWebPathException extends Exception {}
+
+/**
+ * Resolves a path relative to the workspace. Any ".." segment is refused, so the
+ * result can never leave WORKSPACE_ROOT (no str_replace tricks like "....//").
+ */
 function get_absolute_path($relativePath) {
-    // Sanitize relative path to prevent directory traversal
-    $relativePath = str_replace(['../', '..\\'], '', $relativePath);
-    $relativePath = trim($relativePath, '/\\');
-    
-    if (empty($relativePath)) {
+    $relativePath = (string)$relativePath;
+    if (strpos($relativePath, "\0") !== false) {
+        throw new KodeWebPathException("Caminho inválido.");
+    }
+    $segments = [];
+    foreach (preg_split('#[\\\\/]+#', $relativePath) as $seg) {
+        if ($seg === '' || $seg === '.') continue;
+        // "..", and on Windows also ".. " or "...." (trailing dots/spaces are dropped by the OS)
+        if ($seg === '..' || preg_match('/^[.\s]+$/', $seg)) {
+            throw new KodeWebPathException("Caminho fora do workspace não é permitido.");
+        }
+        $segments[] = $seg;
+    }
+    if (!$segments) {
         return WORKSPACE_ROOT;
     }
-    
-    return WORKSPACE_ROOT . DIRECTORY_SEPARATOR . $relativePath;
+    return rtrim(WORKSPACE_ROOT, '/\\') . DIRECTORY_SEPARATOR . implode(DIRECTORY_SEPARATOR, $segments);
+}
+
+/** Same as get_absolute_path(), but refuses the workspace root itself (delete, rename...). */
+function get_item_path($relativePath) {
+    $abs = get_absolute_path($relativePath);
+    if ($abs === WORKSPACE_ROOT) {
+        throw new KodeWebPathException("Operação não permitida na raiz do workspace.");
+    }
+    return $abs;
+}
+
+/** A single file or folder name: no separators, not "." or "..". */
+function valid_item_name($name) {
+    $name = trim((string)$name);
+    if ($name === '' || preg_match('/^[.\s]+$/', $name) || preg_match('#[\\\\/\0]#', $name)) {
+        throw new KodeWebPathException("Nome inválido: use só o nome, sem barras.");
+    }
+    return $name;
+}
+
+/** Relative path (as shown in the UI) of an absolute path inside the workspace. */
+function get_relative_path($absPath) {
+    $root = rtrim(WORKSPACE_ROOT, '/\\');
+    if (strpos($absPath, $root) !== 0) return '';
+    return ltrim(substr($absPath, strlen($root)), '/\\');
+}
+
+/** Path of a saved connection file. The id is checked so it cannot point elsewhere. */
+function connection_file($connection_id) {
+    global $rootDir;
+    if (!is_string($connection_id) || !preg_match('/^[A-Za-z0-9_]{1,64}$/', $connection_id)) {
+        throw new Exception("Conexão inválida.");
+    }
+    return $rootDir . '/connections/' . $connection_id . '.enc';
+}
+
+/** Error log lives in data/ (blocked from the web), never in the app root. */
+function kodeweb_log_error($action, $message) {
+    global $rootDir;
+    @file_put_contents($rootDir . '/data/kodeweb_error.log', date('Y-m-d H:i:s') . " - Action [{$action}]: " . $message . "\n", FILE_APPEND);
 }
 
 // Helper to get PDO connection from connection ID
@@ -36,7 +89,7 @@ function get_pdo_connection($connection_id, $database_override = null) {
         throw new Exception("Conexão não especificada.");
     }
     
-    $file = $rootDir . '/connections/' . $connection_id . '.enc';
+    $file = connection_file($connection_id);
     if (!file_exists($file)) {
         throw new Exception("Conexão não encontrada.");
     }
@@ -89,6 +142,10 @@ function get_pdo_connection($connection_id, $database_override = null) {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_TIMEOUT => 5
     ];
+    if ($driver === 'mysql') {
+        // rowCount() counts matched rows, so saving a row without changes isn't reported as "nothing changed"
+        $options[PDO::MYSQL_ATTR_FOUND_ROWS] = true;
+    }
     
     return [
         'pdo' => new PDO($dsn, $username, $password, $options),
@@ -104,7 +161,7 @@ function get_ftp_connection($connection_id) {
         throw new Exception("Conexão FTP não especificada.");
     }
     
-    $file = $rootDir . '/connections/' . $connection_id . '.enc';
+    $file = connection_file($connection_id);
     if (!file_exists($file)) {
         throw new Exception("Conexão FTP não encontrada.");
     }
@@ -125,7 +182,7 @@ function get_ftp_connection($connection_id) {
 function get_ssh_connection($connection_id) {
     global $rootDir;
     if (empty($connection_id)) throw new Exception("Conexão SSH não especificada.");
-    $file = $rootDir . '/connections/' . $connection_id . '.enc';
+    $file = connection_file($connection_id);
     if (!file_exists($file)) throw new Exception("Conexão SSH não encontrada.");
     $encryptedData = file_get_contents($file);
     $decryptedData = KodeWebEncryption::decrypt($encryptedData);
@@ -176,3 +233,22 @@ function connect_ftp($connInfo) {
 }
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
+
+// Only these actions may run on GET (they only read). Everything else must be a POST
+// carrying the session's CSRF token, so a link or another site can't trigger it.
+$kodeweb_read_actions = [
+    'files_list', 'files_list_recursive', 'file_read', 'file_serve',
+    'db_connections_list', 'db_list_databases', 'db_list_tables', 'db_table_structure',
+    'ftp_connections_list', 'ssh_connections_list', 'git_repos', 'status', 'get_plugins',
+];
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    if (!in_array($action, $kodeweb_read_actions, true)) {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'message' => 'Esta ação precisa ser enviada por POST.']);
+        exit;
+    }
+} elseif (!kodeweb_csrf_valid()) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Sessão expirada ou requisição inválida. Recarregue a página.']);
+    exit;
+}

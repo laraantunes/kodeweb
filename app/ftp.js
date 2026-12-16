@@ -220,7 +220,7 @@ function openFtpExplorer(connId, name) {
     activateTab(tabPath);
     
     document.getElementById("ftp-explorer-container").classList.remove("hidden");
-    document.getElementById("ftp-explorer-title").innerHTML = `<span style="font-size: 20px;">🌐</span> ${name}`;
+    document.getElementById("ftp-explorer-title").innerHTML = `<span style="font-size: 20px;">🌐</span> ${escapeHTML(name)}`;
     
     window.activeFtpConnId = connId;
     loadFtpTree(connId, "/", document.getElementById("ftp-tree-root"));
@@ -318,7 +318,7 @@ async function loadFtpTree(connId, path, parentElement) {
             });
         });
     } catch (e) {
-        parentElement.innerHTML = `<li style="color:var(--accent-danger); font-size:12px; padding: 10px;">Erro: ${e.message}</li>`;
+        parentElement.innerHTML = `<li style="color:var(--accent-danger); font-size:12px; padding: 10px;">Erro: ${escapeHTML(e.message)}</li>`;
     }
 }
 

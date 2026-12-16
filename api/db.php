@@ -1,6 +1,44 @@
 <?php
 require_once __DIR__ . '/base.php';
 
+/** PostgreSQL table name, quoted. "schema.table" (tables outside public) becomes "schema"."table". */
+function pg_table($table) {
+    $parts = strpos($table, '.') !== false ? explode('.', $table, 2) : [$table];
+    return implode('.', array_map(fn($p) => '"' . str_replace('"', '""', $p) . '"', $parts));
+}
+
+/** [schema, table] for PostgreSQL. */
+function pg_split($table) {
+    return strpos($table, '.') !== false ? explode('.', $table, 2) : ['public', $table];
+}
+
+/**
+ * WHERE clause for a row given its key values. NULL uses IS NULL (= NULL never matches).
+ * When the table has no primary key, the change is limited to a single row.
+ */
+function db_row_where($driver, $table, $keysObj, &$params, $singleRow) {
+    $clauses = [];
+    $i = 0;
+    foreach ($keysObj as $col => $val) {
+        $q = ($driver === 'pgsql') ? '"' . str_replace('"', '""', $col) . '"' : '`' . str_replace('`', '``', $col) . '`';
+        if ($val === null) {
+            $clauses[] = "$q IS NULL";
+        } else {
+            $name = 'k_' . $i++;
+            $clauses[] = "$q = :$name";
+            $params[$name] = $val;
+        }
+    }
+    $where = implode(' AND ', $clauses);
+    if (!$singleRow || $driver === 'mysql') {
+        return $where; // mysql gets LIMIT 1 at the end of the statement
+    }
+    if ($driver === 'sqlite') {
+        return "rowid IN (SELECT rowid FROM `" . str_replace('`', '``', $table) . "` WHERE $where LIMIT 1)";
+    }
+    return "ctid IN (SELECT ctid FROM " . pg_table($table) . " WHERE $where LIMIT 1)";
+}
+
 try {
     switch ($action) {
         case 'db_connections_list':
@@ -51,7 +89,7 @@ try {
                 $id = uniqid('conn_');
                 // If duplicating and password is '********', read password from the duplicated connection
                 if ($password === '********' && !empty($duplicate_from)) {
-                    $existingFile = $rootDir . '/connections/' . $duplicate_from . '.enc';
+                    $existingFile = connection_file($duplicate_from);
                     if (file_exists($existingFile)) {
                         $encData = file_get_contents($existingFile);
                         $decData = KodeWebEncryption::decrypt($encData);
@@ -64,7 +102,7 @@ try {
             } else {
                 // If editing and password is '********', merge with existing password
                 if ($password === '********') {
-                    $existingFile = $rootDir . '/connections/' . $id . '.enc';
+                    $existingFile = connection_file($id);
                     if (file_exists($existingFile)) {
                         $encData = file_get_contents($existingFile);
                         $decData = KodeWebEncryption::decrypt($encData);
@@ -95,7 +133,7 @@ try {
             $jsonString = json_encode($connectionData);
             $encrypted = KodeWebEncryption::encrypt($jsonString);
             
-            if (file_put_contents($connections_dir . '/' . $id . '.enc', $encrypted) === false) {
+            if (file_put_contents(connection_file($id), $encrypted) === false) {
                 throw new Exception("Erro ao salvar arquivo de conexão.");
             }
             
@@ -108,7 +146,7 @@ try {
                 throw new Exception("ID de conexão inválido.");
             }
             
-            $file = $rootDir . '/connections/' . $id . '.enc';
+            $file = connection_file($id);
             if (file_exists($file)) {
                 unlink($file);
             }
@@ -136,8 +174,8 @@ try {
             $affected_rows = 0;
             $is_select = false;
             
-            // Basic regex to identify if query is SELECT or PRAGMA/SHOW/DESCRIBE
-            if (preg_match('/^\s*(select|show|describe|explain|pragma)\b/i', $sql)) {
+            // Any statement that returns columns (SELECT, WITH, SHOW, "(SELECT ...)", RETURNING...)
+            if ($stmt->columnCount() > 0) {
                 $is_select = true;
                 $results = $stmt->fetchAll();
                 if (count($results) > 0) {
@@ -195,7 +233,10 @@ try {
                 $stmt = $pdo->query("SHOW TABLES");
                 $tables = $stmt->fetchAll(PDO::FETCH_COLUMN);
             } elseif ($driver === 'pgsql') {
-                $stmt = $pdo->query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'");
+                $stmt = $pdo->query("SELECT CASE WHEN table_schema = 'public' THEN table_name ELSE table_schema || '.' || table_name END
+                    FROM information_schema.tables
+                    WHERE table_schema NOT IN ('pg_catalog', 'information_schema') AND table_type = 'BASE TABLE'
+                    ORDER BY table_schema <> 'public', table_schema, table_name");
                 $tables = $stmt->fetchAll(PDO::FETCH_COLUMN);
             } elseif ($driver === 'sqlite') {
                 $stmt = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
@@ -234,12 +275,13 @@ try {
                            (SELECT tc.constraint_type 
                             FROM information_schema.table_constraints tc 
                             JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name 
-                            WHERE tc.table_name = c.table_name AND kcu.column_name = c.column_name AND tc.constraint_type = 'PRIMARY KEY' LIMIT 1) as key_type
+                            WHERE tc.table_name = c.table_name AND tc.table_schema = c.table_schema AND kcu.table_schema = c.table_schema AND kcu.column_name = c.column_name AND tc.constraint_type = 'PRIMARY KEY' LIMIT 1) as key_type
                     FROM information_schema.columns c
-                    WHERE c.table_name = :table AND c.table_schema = 'public'
+                    WHERE c.table_name = :table AND c.table_schema = :schema
                     ORDER BY c.ordinal_position
                 ");
-                $stmt->execute(['table' => $table]);
+                [$pgSchema, $pgName] = pg_split($table);
+                $stmt->execute(['table' => $pgName, 'schema' => $pgSchema]);
                 $rows = $stmt->fetchAll();
                 foreach ($rows as $row) {
                     $columns[] = [
@@ -300,7 +342,7 @@ try {
             if ($driver === 'mysql' || $driver === 'sqlite') {
                 $sql = "ALTER TABLE `" . str_replace("`","``",$table) . "` ADD COLUMN `" . str_replace("`","``",$column_name) . "` $column_type $nullSql $defaultSql";
             } else { // pgsql
-                $sql = "ALTER TABLE \"" . str_replace("\"","\"\"",$table) . "\" ADD COLUMN \"" . str_replace("\"","\"\"",$column_name) . "\" $column_type $nullSql $defaultSql";
+                $sql = "ALTER TABLE " . pg_table($table) . " ADD COLUMN \"" . str_replace("\"","\"\"",$column_name) . "\" $column_type $nullSql $defaultSql";
             }
             
             $pdo->exec($sql);
@@ -324,7 +366,7 @@ try {
             if ($driver === 'mysql' || $driver === 'sqlite') {
                 $sql = "ALTER TABLE `" . str_replace("`","``",$table) . "` DROP COLUMN `" . str_replace("`","``",$column_name) . "`";
             } else { // pgsql
-                $sql = "ALTER TABLE \"" . str_replace("\"","\"\"",$table) . "\" DROP COLUMN \"" . str_replace("\"","\"\"",$column_name) . "\"";
+                $sql = "ALTER TABLE " . pg_table($table) . " DROP COLUMN \"" . str_replace("\"","\"\"",$column_name) . "\"";
             }
             
             $pdo->exec($sql);
@@ -365,7 +407,7 @@ try {
                 $sql = "ALTER TABLE `" . str_replace("`","``",$table) . "` CHANGE COLUMN `" . str_replace("`","``",$old_name) . "` `" . str_replace("`","``",$new_name) . "` $column_type $nullSql $defaultSql";
                 $pdo->exec($sql);
             } elseif ($driver === 'pgsql') {
-                $tableEsc = "\"" . str_replace("\"","\"\"",$table) . "\"";
+                $tableEsc = pg_table($table);
                 if ($old_name !== $new_name) {
                     $pdo->exec("ALTER TABLE $tableEsc RENAME COLUMN \"" . str_replace("\"","\"\"",$old_name) . "\" TO \"" . str_replace("\"","\"\"",$new_name) . "\"");
                 }
@@ -432,7 +474,7 @@ try {
             if ($driver === 'mysql' || $driver === 'sqlite') {
                 $sql = "INSERT INTO `" . str_replace("`","``",$table) . "` ($colsSql) VALUES ($placeholdersSql)";
             } else {
-                $sql = "INSERT INTO \"" . str_replace("\"","\"\"",$table) . "\" ($colsSql) VALUES ($placeholdersSql)";
+                $sql = "INSERT INTO " . pg_table($table) . " ($colsSql) VALUES ($placeholdersSql)";
             }
             
             $stmt = $pdo->prepare($sql);
@@ -463,8 +505,8 @@ try {
             $driver = $conn['driver'];
             
             $setClauses = [];
-            $whereClauses = [];
             $params = [];
+            $singleRow = ($_POST['single_row'] ?? '') === '1';
             
             $i = 0;
             foreach ($valuesObj as $col => $val) {
@@ -474,31 +516,26 @@ try {
                 } else {
                     $setClauses[] = "\"" . str_replace("\"","\"\"",$col) . "\" = :$paramName";
                 }
-                $params[$paramName] = $val === '' ? null : $val;
-            }
-            
-            foreach ($keysObj as $col => $val) {
-                $paramName = "k_" . $i++;
-                if ($driver === 'mysql' || $driver === 'sqlite') {
-                    $whereClauses[] = "`" . str_replace("`","``",$col) . "` = :$paramName";
-                } else {
-                    $whereClauses[] = "\"" . str_replace("\"","\"\"",$col) . "\" = :$paramName";
-                }
+                // null only when the UI sends null: an empty field stays an empty string
                 $params[$paramName] = $val;
             }
             
             $setSql = implode(", ", $setClauses);
-            $whereSql = implode(" AND ", $whereClauses);
+            $whereSql = db_row_where($driver, $table, $keysObj, $params, $singleRow);
             
             if ($driver === 'mysql' || $driver === 'sqlite') {
                 $sql = "UPDATE `" . str_replace("`","``",$table) . "` SET $setSql WHERE $whereSql";
             } else {
-                $sql = "UPDATE \"" . str_replace("\"","\"\"",$table) . "\" SET $setSql WHERE $whereSql";
+                $sql = "UPDATE " . pg_table($table) . " SET $setSql WHERE $whereSql";
             }
+            if ($singleRow && $driver === 'mysql') $sql .= " LIMIT 1";
             
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
-            echo json_encode(['success' => true]);
+            if ($stmt->rowCount() === 0) {
+                throw new Exception("Nenhum registro foi alterado: ele pode ter sido mudado ou excluído. Recarregue os dados.");
+            }
+            echo json_encode(['success' => true, 'affected' => $stmt->rowCount()]);
             break;
 
         case 'db_row_delete':
@@ -520,29 +557,22 @@ try {
             $pdo = $conn['pdo'];
             $driver = $conn['driver'];
             
-            $whereClauses = [];
             $params = [];
-            $i = 0;
-            foreach ($keysObj as $col => $val) {
-                $paramName = "k_" . $i++;
-                if ($driver === 'mysql' || $driver === 'sqlite') {
-                    $whereClauses[] = "`" . str_replace("`","``",$col) . "` = :$paramName";
-                } else {
-                    $whereClauses[] = "\"" . str_replace("\"","\"\"",$col) . "\" = :$paramName";
-                }
-                $params[$paramName] = $val;
-            }
-            
-            $whereSql = implode(" AND ", $whereClauses);
+            $singleRow = ($_POST['single_row'] ?? '') === '1';
+            $whereSql = db_row_where($driver, $table, $keysObj, $params, $singleRow);
             if ($driver === 'mysql' || $driver === 'sqlite') {
                 $sql = "DELETE FROM `" . str_replace("`","``",$table) . "` WHERE $whereSql";
             } else {
-                $sql = "DELETE FROM \"" . str_replace("\"","\"\"",$table) . "\" WHERE $whereSql";
+                $sql = "DELETE FROM " . pg_table($table) . " WHERE $whereSql";
             }
+            if ($singleRow && $driver === 'mysql') $sql .= " LIMIT 1";
             
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
-            echo json_encode(['success' => true]);
+            if ($stmt->rowCount() === 0) {
+                throw new Exception("Nenhum registro foi excluído: ele pode já ter sido mudado. Recarregue os dados.");
+            }
+            echo json_encode(['success' => true, 'affected' => $stmt->rowCount()]);
             break;
 
         default:
@@ -551,9 +581,7 @@ try {
 } catch (Exception $e) {
     http_response_code(400);
     
-    $log_file = $rootDir . '/kodeweb_error.log';
-    $log_message = date('Y-m-d H:i:s') . " - Action [{$action}]: " . $e->getMessage() . "\n";
-    file_put_contents($log_file, $log_message, FILE_APPEND);
+    kodeweb_log_error($action, $e->getMessage());
     
     echo json_encode([
         'success' => false,

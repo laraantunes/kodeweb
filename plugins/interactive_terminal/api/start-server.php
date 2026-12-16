@@ -1,6 +1,26 @@
 <?php
 header('Content-Type: application/json');
 
+// Only a logged-in user may start the server or get a connection ticket.
+define('IS_API', true);
+require_once dirname(__DIR__, 3) . '/auth.php';
+
+/**
+ * One-time ticket for the WebSocket: the server accepts a connection only with a
+ * ticket created here by a logged-in session, valid for 60 seconds and used once.
+ */
+function kodeweb_ws_ticket() {
+    $dir = dirname(__DIR__, 3) . '/data/ws_tickets';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    foreach (glob($dir . '/*') ?: [] as $old) {
+        if (filemtime($old) < time() - 120) @unlink($old);
+    }
+    $ticket = bin2hex(random_bytes(32));
+    file_put_contents($dir . '/' . hash('sha256', $ticket), (string)time());
+    return $ticket;
+}
+session_write_close();
+
 $port = 28422;
 $host = '127.0.0.1';
 
@@ -9,7 +29,7 @@ $connection = @fsockopen($host, $port, $errno, $errstr, 1);
 
 if (is_resource($connection)) {
     fclose($connection);
-    echo json_encode(['success' => true, 'message' => 'Server is already running.']);
+    echo json_encode(['success' => true, 'message' => 'Server is already running.', 'ticket' => kodeweb_ws_ticket()]);
     exit;
 }
 
@@ -37,10 +57,11 @@ if ($is_win) {
         exit;
     }
 
-    $logFile = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'server_error.log';
+    // Log in data/ (blocked from the web), not in the plugin folder.
+    $logFile = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'terminal_server.log';
     
     // Check if we can write to the directory
-    if (!is_writable(dirname(__DIR__))) {
+    if (!is_writable(dirname($logFile))) {
         echo json_encode(['success' => false, 'message' => 'Sem permissão de escrita para gerar log.']);
         exit;
     }
@@ -57,4 +78,4 @@ if ($is_win) {
 // Give it a moment to start
 usleep(500000); // 0.5s
 
-echo json_encode(['success' => true, 'message' => 'Servidor iniciado.']);
+echo json_encode(['success' => true, 'message' => 'Servidor iniciado.', 'ticket' => kodeweb_ws_ticket()]);

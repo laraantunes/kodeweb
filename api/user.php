@@ -41,9 +41,7 @@ try {
 } catch (Exception $e) {
     http_response_code(400);
     
-    $log_file = $rootDir . '/kodeweb_error.log';
-    $log_message = date('Y-m-d H:i:s') . " - Action [{$action}]: " . $e->getMessage() . "\n";
-    file_put_contents($log_file, $log_message, FILE_APPEND);
+    kodeweb_log_error($action, $e->getMessage());
     
     echo json_encode([
         'success' => false,

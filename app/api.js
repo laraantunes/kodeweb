@@ -1,13 +1,47 @@
 // Global loading indicator state
 window.activeRequests = 0;
 const originalFetch = window.fetch;
-window.fetch = async function(...args) {
+
+function getCsrfToken() {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? meta.content : '';
+}
+
+function isSameOrigin(url) {
+    try {
+        return new URL(url, window.location.href).origin === window.location.origin;
+    } catch (e) {
+        return false;
+    }
+}
+
+// Actions that add/rename/remove files: the Ctrl+P file index must be rebuilt after them.
+const FILE_INDEX_ACTIONS = ['file_create', 'file_rename', 'file_delete', 'file_upload', 'file_save'];
+
+window.fetch = async function(input, init) {
+    init = init || {};
+    const method = (init.method || (input && input.method) || 'GET').toUpperCase();
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+
+    // Every POST to this app carries the session's CSRF token.
+    if (method === 'POST' && isSameOrigin(url)) {
+        const headers = new Headers(init.headers || (input && input.headers) || {});
+        headers.set('X-CSRF-Token', getCsrfToken());
+        init = Object.assign({}, init, { headers });
+    }
+
     window.activeRequests++;
     const loader = document.getElementById('global-loading');
     if(loader) loader.style.display = 'inline-flex';
     
     try {
-        const response = await originalFetch.apply(this, args);
+        const response = await originalFetch.call(this, input, init);
+        if (method === 'POST' && init.body instanceof FormData && FILE_INDEX_ACTIONS.includes(init.body.get('action'))) {
+            if (typeof state !== 'undefined') state.allFiles = null;
+        }
+        if (response.status === 403 && typeof showToast === 'function') {
+            showToast('Sua sessão mudou. Recarregue a página para continuar.', 'error');
+        }
         return response;
     } finally {
         window.activeRequests--;

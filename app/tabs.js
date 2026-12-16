@@ -79,7 +79,8 @@ async function openFile(path, name) {
             name: name,
             session: session,
             isImage: false,
-            isDirty: isDirty
+            isDirty: isDirty,
+            mtime: data.mtime || null
         };
         
         createTabUI(path, name);
@@ -383,10 +384,11 @@ function updateTabUI(path) {
     }
 }
 
-async function saveActiveFile() {
+async function saveActiveFile(force = false) {
     if (!state.activeTabPath) return;
     
     const tab = state.openTabs[state.activeTabPath];
+    if (!tab || !tab.session) return;
     const content = state.editor.getValue();
     
     if (tab.isNew) {
@@ -475,6 +477,8 @@ async function saveActiveFile() {
     } else {
         formData.append('action', 'file_save');
         formData.append('path', tab.path);
+        if (tab.mtime) formData.append('expected_mtime', tab.mtime);
+        if (force) formData.append('force', '1');
     }
     formData.append('content', content);
     
@@ -483,11 +487,14 @@ async function saveActiveFile() {
         const data = await response.json();
         
         if (data.success) {
+            if (data.mtime) tab.mtime = data.mtime;
             tab.isDirty = false;
             tab.session.getUndoManager().markClean();
             updateTabUI(tab.path);
             localStorage.removeItem('kodeweb_dirty_' + tab.path);
             showToast("Arquivo salvo com sucesso.", "success");
+        } else if (data.conflict) {
+            openSaveConflict(tab);
         } else {
             throw new Error(data.message);
         }
@@ -616,3 +623,50 @@ function updateBreadcrumb(path) {
         breadcrumb.appendChild(actionsContainer);
     }
 }
+
+
+// The file changed on disk since it was opened: reload it or overwrite it.
+function openSaveConflict(tab) {
+    document.getElementById('save-conflict-name').textContent = tab.name;
+    document.getElementById('save-conflict-force-btn').onclick = () => {
+        closeModal('modal-save-conflict');
+        activateTab(tab.path);
+        saveActiveFile(true);
+    };
+    document.getElementById('save-conflict-reload-btn').onclick = async () => {
+        closeModal('modal-save-conflict');
+        await reloadTabFromDisk(tab.path);
+    };
+    document.getElementById('modal-save-conflict').classList.add('active');
+}
+
+async function reloadTabFromDisk(path) {
+    const tab = state.openTabs[path];
+    if (!tab) return;
+    const formData = new FormData();
+    formData.append('action', 'file_read');
+    formData.append('path', path);
+    try {
+        const response = await fetch(getApiUrl('file_read'), { method: 'POST', body: formData });
+        const data = await response.json();
+        if (!data.success) throw new Error(data.message);
+        tab.session.setValue(data.content);
+        tab.session.getUndoManager().markClean();
+        tab.mtime = data.mtime || null;
+        tab.isDirty = false;
+        localStorage.removeItem('kodeweb_dirty_' + path);
+        updateTabUI(path);
+        showToast("Arquivo recarregado do disco.", "success");
+    } catch (err) {
+        showToast("Erro ao recarregar: " + err.message, "error");
+    }
+}
+
+// Warn before leaving the page with unsaved tabs (drafts are kept, but the warning avoids surprises).
+window.addEventListener('beforeunload', (e) => {
+    const hasDirty = Object.values(state.openTabs || {}).some(t => t && t.isDirty && !t.isSpecial);
+    if (hasDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+    }
+});

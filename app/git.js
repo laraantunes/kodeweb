@@ -147,7 +147,7 @@ async function loadGitStatus(repoPath) {
                     
                     const label = document.createElement('span');
                     let statusColor = f.status === '?' ? 'var(--accent-primary)' : 'var(--accent-warning)';
-                    label.innerHTML = `<span style="color:${statusColor}; font-weight:bold; margin-right:5px;">${f.status}</span> ${f.file}`;
+                    label.innerHTML = `<span style="color:${statusColor}; font-weight:bold; margin-right:5px;">${escapeHTML(f.status)}</span> ${escapeHTML(f.file)}`;
                     
                     const actions = document.createElement('div');
                     const btnAdd = document.createElement('button');
@@ -196,7 +196,7 @@ async function loadGitStatus(repoPath) {
                     div.style.fontSize = '12px';
                     
                     const label = document.createElement('span');
-                    label.innerHTML = `<span style="color:var(--accent-success); font-weight:bold; margin-right:5px;">${f.status}</span> ${f.file}`;
+                    label.innerHTML = `<span style="color:var(--accent-success); font-weight:bold; margin-right:5px;">${escapeHTML(f.status)}</span> ${escapeHTML(f.file)}`;
                     
                     const btnRem = document.createElement('button');
                     btnRem.className = 'btn btn-sm';

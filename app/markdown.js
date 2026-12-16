@@ -27,7 +27,13 @@ window.updateMdPreview = function() {
     if (!window.mdPreviewActive) return;
     const content = state.editor.getValue();
     if (typeof marked !== 'undefined') {
-        document.getElementById('md-preview-content').innerHTML = marked.parse(content);
+        const el = document.getElementById('md-preview-content');
+        // Markdown may hold raw HTML (<script>, onerror=...): never render it unsanitized.
+        if (typeof DOMPurify !== 'undefined') {
+            el.innerHTML = DOMPurify.sanitize(marked.parse(content));
+        } else {
+            el.textContent = content;
+        }
     }
 };
 

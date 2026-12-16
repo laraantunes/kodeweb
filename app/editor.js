@@ -65,7 +65,8 @@ function initAceEditor() {
     // Add Global Search Command
     state.editor.commands.addCommand({
         name: 'globalSearch',
-        bindKey: { win: 'Ctrl-P', mac: 'Command-P' },
+        // Ctrl+Shift+P too: Ace has its own Ctrl+Shift+P ("select to matching") that swallowed it
+        bindKey: { win: 'Ctrl-P|Ctrl-Shift-P', mac: 'Command-P|Command-Shift-P' },
         exec: function(editor) {
             toggleGlobalSearchModal();
         }

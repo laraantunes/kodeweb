@@ -113,6 +113,7 @@
         });
     }
 
+    let wsTicket = '';
     async function connectWebSocket() {
         if (!terminal) {
             initXterm();
@@ -128,6 +129,7 @@
             // Chama a API PHP para iniciar o servidor (se já não estiver rodando)
             const res = await fetch('plugins/interactive_terminal/api/start-server.php');
             const data = await res.json();
+            wsTicket = data.ticket || '';
             
             if (!data.success) {
                 document.getElementById('xterm-status').innerText = 'Falha no Servidor';
@@ -162,7 +164,7 @@
                 wsUrl = `${wsProtocol}://${window.location.host}${pathname}/ws-terminal`;
             }
 
-            socket = new WebSocket(wsUrl);
+            socket = new WebSocket(wsUrl + (wsUrl.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(wsTicket));
 
             socket.onopen = () => {
                 isConnected = true;

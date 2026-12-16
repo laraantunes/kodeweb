@@ -21,7 +21,7 @@ try {
                 $isDir = is_dir($fullPath);
                 
                 // Get path relative to WORKSPACE_ROOT
-                $itemRelPath = ltrim(str_replace(WORKSPACE_ROOT, '', $fullPath), DIRECTORY_SEPARATOR);
+                $itemRelPath = get_relative_path($fullPath);
                 
                 $items[] = [
                     'name' => $file,
@@ -57,8 +57,9 @@ try {
                 throw new Exception("Arquivo não encontrado: " . htmlspecialchars($relativePath));
             }
             
+            clearstatcache(true, $absPath);
             $content = file_get_contents($absPath);
-            echo json_encode(['success' => true, 'content' => $content]);
+            echo json_encode(['success' => true, 'content' => $content, 'mtime' => filemtime($absPath)]);
             break;
 
         case 'file_serve':
@@ -94,14 +95,37 @@ try {
             
             header('Content-Type: ' . $mimeType);
             header('Content-Length: ' . filesize($absPath));
+            header('X-Content-Type-Options: nosniff');
+            // SVG/HTML/XML can carry scripts: never let them run with the IDE session.
+            if (in_array($ext, ['svg', 'html', 'htm', 'xhtml', 'xml'], true) || stripos($mimeType, 'html') !== false) {
+                header("Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'");
+            }
             readfile($absPath);
             exit;
 
         case 'file_save':
             $relativePath = $_POST['path'] ?? '';
             $content = $_POST['content'] ?? '';
-            $absPath = get_absolute_path($relativePath);
-            
+            $absPath = get_item_path($relativePath);
+            if (is_dir($absPath)) {
+                throw new Exception("O caminho é uma pasta.");
+            }
+
+            // The file changed on disk since it was opened (git pull, Explorer, another tab)?
+            $expected = $_POST['expected_mtime'] ?? '';
+            $force = ($_POST['force'] ?? '') === '1';
+            clearstatcache(true, $absPath);
+            if (!$force && $expected !== '' && file_exists($absPath) && (string)filemtime($absPath) !== (string)$expected) {
+                http_response_code(409);
+                echo json_encode([
+                    'success' => false,
+                    'conflict' => true,
+                    'disk_mtime' => filemtime($absPath),
+                    'message' => 'O arquivo foi alterado no disco depois que você abriu.'
+                ]);
+                break;
+            }
+
             // Ensure parent directory exists
             $parentDir = dirname($absPath);
             if (!is_dir($parentDir)) {
@@ -111,8 +135,8 @@ try {
             if (file_put_contents($absPath, $content) === false) {
                 throw new Exception("Falha ao salvar o arquivo.");
             }
-            
-            echo json_encode(['success' => true]);
+            clearstatcache(true, $absPath);
+            echo json_encode(['success' => true, 'mtime' => filemtime($absPath)]);
             break;
 
         case 'file_create':
@@ -120,12 +144,12 @@ try {
             $name = $_POST['name'] ?? '';
             $type = $_POST['type'] ?? 'file'; // 'file' or 'dir'
             
-            if (empty($name)) {
+            if (trim($name) === '') {
                 throw new Exception("O nome não pode ser vazio.");
             }
             
-            $absParent = get_absolute_path($parentPath);
-            $absPath = $absParent . DIRECTORY_SEPARATOR . $name;
+            // The name may hold subfolders ("src/new.js"); every segment is checked.
+            $absPath = get_item_path(rtrim($parentPath, '/\\') . '/' . $name);
             
             if (file_exists($absPath)) {
                 throw new Exception("Arquivo ou pasta já existe.");
@@ -141,8 +165,7 @@ try {
                 }
             }
             
-            $relPath = ltrim(str_replace(WORKSPACE_ROOT, '', $absPath), DIRECTORY_SEPARATOR);
-            echo json_encode(['success' => true, 'path' => $relPath]);
+            echo json_encode(['success' => true, 'path' => get_relative_path($absPath)]);
             break;
 
         case 'file_upload':
@@ -158,13 +181,8 @@ try {
                 throw new Exception("Erro no upload do arquivo.");
             }
             
-            $absTargetDir = get_absolute_path($targetDir);
-            
-            if (!empty($relativePath)) {
-                $finalPath = $absTargetDir . DIRECTORY_SEPARATOR . $relativePath;
-            } else {
-                $finalPath = $absTargetDir . DIRECTORY_SEPARATOR . basename($file['name']);
-            }
+            $inner = !empty($relativePath) ? $relativePath : valid_item_name(basename($file['name']));
+            $finalPath = get_item_path(rtrim($targetDir, '/\\') . '/' . $inner);
             
             $finalDir = dirname($finalPath);
             if (!is_dir($finalDir)) {
@@ -186,7 +204,11 @@ try {
                 throw new Exception("O novo nome não pode ser vazio.");
             }
             
-            $absPath = get_absolute_path($relativePath);
+            $newName = valid_item_name($newName);
+            $absPath = get_item_path($relativePath);
+            if (!file_exists($absPath)) {
+                throw new Exception("Item não existe.");
+            }
             $absParent = dirname($absPath);
             $newAbsPath = $absParent . DIRECTORY_SEPARATOR . $newName;
             
@@ -198,25 +220,29 @@ try {
                 throw new Exception("Falha ao renomear.");
             }
             
-            $newRelPath = ltrim(str_replace(WORKSPACE_ROOT, '', $newAbsPath), DIRECTORY_SEPARATOR);
-            echo json_encode(['success' => true, 'path' => $newRelPath]);
+            echo json_encode(['success' => true, 'path' => get_relative_path($newAbsPath)]);
             break;
 
         case 'file_delete':
             $relativePath = $_POST['path'] ?? '';
-            $absPath = get_absolute_path($relativePath);
+            $absPath = get_item_path($relativePath);
             
-            if (!file_exists($absPath)) {
+            if (!file_exists($absPath) && !is_link($absPath)) {
                 throw new Exception("Item não existe.");
             }
             
-            if (is_dir($absPath)) {
+            if (is_link($absPath)) {
+                // A link is removed itself; its target is never touched.
+                if (!(@unlink($absPath) || @rmdir($absPath))) {
+                    throw new Exception("Falha ao remover o link.");
+                }
+            } elseif (is_dir($absPath)) {
                 // Delete directory and contents
                 $deleteDir = function($dirPath) use (&$deleteDir) {
                     $files = array_diff(scandir($dirPath), ['.', '..']);
                     foreach ($files as $file) {
                         $p = $dirPath . DIRECTORY_SEPARATOR . $file;
-                        if (is_dir($p)) {
+                        if (is_dir($p) && !is_link($p)) {
                             $deleteDir($p);
                         } else {
                             @chmod($p, 0777);
@@ -250,7 +276,7 @@ try {
             if (!is_dir($base_dir)) {
                 // If it's a file, just return it
                 if (file_exists($base_dir)) {
-                    $itemRelPath = ltrim(str_replace(WORKSPACE_ROOT, '', $base_dir), DIRECTORY_SEPARATOR);
+                    $itemRelPath = get_relative_path($base_dir);
                     echo json_encode(['success' => true, 'files' => [['name' => basename($base_dir), 'path' => $itemRelPath]]]);
                 } else {
                     throw new Exception("Diretório ou arquivo não encontrado.");
@@ -276,7 +302,7 @@ try {
                         if (in_array($file, $exclude_dirs)) continue;
                         $scan($fullPath);
                     } else {
-                        $itemRelPath = ltrim(str_replace(WORKSPACE_ROOT, '', $fullPath), DIRECTORY_SEPARATOR);
+                        $itemRelPath = get_relative_path($fullPath);
                         $items[] = [
                             'name' => $file,
                             'path' => $itemRelPath
@@ -298,9 +324,7 @@ try {
 } catch (Exception $e) {
     http_response_code(400);
     
-    $log_file = $rootDir . '/kodeweb_error.log';
-    $log_message = date('Y-m-d H:i:s') . " - Action [{$action}]: " . $e->getMessage() . "\n";
-    file_put_contents($log_file, $log_message, FILE_APPEND);
+    kodeweb_log_error($action, $e->getMessage());
     
     echo json_encode([
         'success' => false,

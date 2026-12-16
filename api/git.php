@@ -1,6 +1,24 @@
 <?php
 require_once __DIR__ . '/base.php';
 
+/** Only repositories inside the workspace are accepted (the UI lists them via git_repos). */
+function git_repo_path($repo) {
+    $real = realpath((string)$repo);
+    $root = realpath(WORKSPACE_ROOT) ?: WORKSPACE_ROOT;
+    if ($real === false || !is_dir($real . DIRECTORY_SEPARATOR . '.git')) {
+        throw new Exception("Repositório inválido.");
+    }
+    $rootSep = rtrim($root, '/\\') . DIRECTORY_SEPARATOR;
+    if ($real !== $root && strpos($real . DIRECTORY_SEPARATOR, $rootSep) !== 0) {
+        throw new Exception("Repositório fora do workspace.");
+    }
+    return $real;
+}
+
+function git_null_redirect() {
+    return strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? ' 2>NUL' : ' 2>/dev/null';
+}
+
 try {
     switch ($action) {
         case 'git_repos':
@@ -16,8 +34,7 @@ try {
                 if ($matches) {
                     foreach ($matches as $dir) {
                         $parent = dirname($dir);
-                        $relative = str_replace(WORKSPACE_ROOT, '', $parent);
-                        $relative = ltrim(str_replace('\\', '/', $relative), '/');
+                        $relative = ltrim(str_replace('\\', '/', get_relative_path($parent)), '/');
                         if (empty($relative)) $relative = '/ (Workspace Root)';
                         $git_dirs[] = [
                             'path' => $parent,
@@ -31,8 +48,7 @@ try {
             break;
             
         case 'git_status':
-            $repo = $_POST['repo'] ?? '';
-            if (empty($repo) || !is_dir($repo)) throw new Exception("Repositório inválido.");
+            $repo = git_repo_path($_POST['repo'] ?? '');
             
             // Branch
             $branch = trim(shell_exec("cd " . escapeshellarg($repo) . " && git branch --show-current 2>&1"));
@@ -46,30 +62,33 @@ try {
                 $behind = (int)$matches[2];
             }
             
-            // Status (staged vs unstaged)
-            $status_raw = shell_exec("cd " . escapeshellarg($repo) . " && git status --porcelain 2>&1");
+            // Status (staged vs unstaged). -z keeps names with spaces/accents intact and
+            // gives renames as "new\0old"; stderr (warnings) is not mixed into the list.
+            $status_raw = shell_exec("cd " . escapeshellarg($repo) . " && git status --porcelain=v1 -z" . git_null_redirect());
             $staged = [];
             $unstaged = [];
             
-            if ($status_raw !== null) {
-                $lines = explode("\n", rtrim($status_raw));
-                foreach ($lines as $line) {
-                    if (strlen($line) < 3) continue;
-                    $x = substr($line, 0, 1);
-                    $y = substr($line, 1, 1);
-                    $file = trim(substr($line, 3));
+            if ($status_raw) {
+                $entries = explode("\0", rtrim($status_raw, "\0"));
+                for ($i = 0; $i < count($entries); $i++) {
+                    $line = $entries[$i];
+                    if (strlen($line) < 4) continue;
+                    $x = $line[0];
+                    $y = $line[1];
+                    $file = substr($line, 3);
+                    if ($x === 'R' || $x === 'C') {
+                        $i++; // next entry is the original path
+                    }
                     
-                    // If X is not space/?, it's staged
-                    if ($x !== ' ' && $x !== '?') {
+                    if ($x === '?' && $y === '?') {
+                        $unstaged[] = ['file' => $file, 'status' => '?'];
+                        continue;
+                    }
+                    if ($x !== ' ') {
                         $staged[] = ['file' => $file, 'status' => $x];
                     }
-                    // If Y is not space, it's unstaged (or untracked if ??)
-                    if ($y !== ' ' && $y !== '') {
-                        if ($x === '?' && $y === '?') {
-                            $unstaged[] = ['file' => $file, 'status' => '?'];
-                        } else {
-                            $unstaged[] = ['file' => $file, 'status' => $y];
-                        }
+                    if ($y !== ' ') {
+                        $unstaged[] = ['file' => $file, 'status' => $y];
                     }
                 }
             }
@@ -80,7 +99,7 @@ try {
             if ($tree_raw) {
                 $lines = explode("\n", rtrim($tree_raw));
                 foreach($lines as $line) {
-                    $tree[] = htmlspecialchars($line);
+                    $tree[] = $line; // shown with textContent in the UI
                 }
             }
             
@@ -96,9 +115,8 @@ try {
             break;
             
         case 'git_diff':
-            $repo = $_POST['repo'] ?? '';
+            $repo = git_repo_path($_POST['repo'] ?? '');
             $file = $_POST['file'] ?? '';
-            if (empty($repo) || !is_dir($repo)) throw new Exception("Repositório inválido.");
             
             $output = shell_exec("cd " . escapeshellarg($repo) . " && git diff HEAD -- " . escapeshellarg($file) . " 2>&1");
             
@@ -107,7 +125,7 @@ try {
                 $status = shell_exec("cd " . escapeshellarg($repo) . " && git status --porcelain -- " . escapeshellarg($file) . " 2>&1");
                 if (strpos($status, '??') !== false) {
                     // É um arquivo novo (untracked). Vamos fazer um diff entre nada e o arquivo
-                    $output = shell_exec("cd " . escapeshellarg($repo) . " && git diff /dev/null " . escapeshellarg($file) . " 2>&1");
+                    $output = shell_exec("cd " . escapeshellarg($repo) . " && git diff --no-index -- /dev/null " . escapeshellarg($file) . " 2>&1");
                 }
             }
             
@@ -115,20 +133,18 @@ try {
             break;
             
         case 'git_action':
-            $repo = $_POST['repo'] ?? '';
+            $repo = git_repo_path($_POST['repo'] ?? '');
             $git_action = $_POST['git_action'] ?? '';
             $file = $_POST['file'] ?? '';
             $msg = $_POST['message'] ?? '';
-            
-            if (empty($repo) || !is_dir($repo)) throw new Exception("Repositório inválido.");
             
             $output = "";
             $cmd_base = "cd " . escapeshellarg($repo) . " && ";
             
             if ($git_action === 'stage') {
-                $output = shell_exec($cmd_base . "git add " . escapeshellarg($file) . " 2>&1");
+                $output = shell_exec($cmd_base . "git add -- " . escapeshellarg($file) . " 2>&1");
             } elseif ($git_action === 'unstage') {
-                $output = shell_exec($cmd_base . "git reset HEAD " . escapeshellarg($file) . " 2>&1");
+                $output = shell_exec($cmd_base . "git reset -q HEAD -- " . escapeshellarg($file) . " 2>&1");
             } elseif ($git_action === 'revert') {
                 $output = shell_exec($cmd_base . "git checkout HEAD -- " . escapeshellarg($file) . " 2>&1");
                 // If it's untracked, checkout won't work, we might need to rm it, but checkout is safer.
@@ -136,7 +152,12 @@ try {
                     $output = shell_exec($cmd_base . "git clean -f -- " . escapeshellarg($file) . " 2>&1");
                 }
             } elseif ($git_action === 'commit') {
-                $output = shell_exec($cmd_base . "git commit -m " . escapeshellarg($msg) . " 2>&1");
+                if (trim($msg) === '') throw new Exception("Escreva a mensagem do commit.");
+                // Message goes through a file: on Windows escapeshellarg() turns quotes and % into spaces.
+                $msgFile = tempnam(sys_get_temp_dir(), 'kwmsg');
+                file_put_contents($msgFile, $msg);
+                $output = shell_exec($cmd_base . "git commit -F " . escapeshellarg($msgFile) . " 2>&1");
+                @unlink($msgFile);
             } elseif ($git_action === 'pull') {
                 $output = shell_exec($cmd_base . "git pull 2>&1");
             } elseif ($git_action === 'push') {
@@ -154,9 +175,7 @@ try {
 } catch (Exception $e) {
     http_response_code(400);
     
-    $log_file = $rootDir . '/kodeweb_error.log';
-    $log_message = date('Y-m-d H:i:s') . " - Action [{$action}]: " . $e->getMessage() . "\n";
-    file_put_contents($log_file, $log_message, FILE_APPEND);
+    kodeweb_log_error($action, $e->getMessage());
     
     echo json_encode([
         'success' => false,

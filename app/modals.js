@@ -448,8 +448,8 @@ window.closeModal = function(modalId) {
 
 // Utilities
 function escapeHTML(str) {
-    if (!str) return '';
-    return str.replace(/[&<>'"]/g, 
+    if (str === null || str === undefined) return '';
+    return String(str).replace(/[&<>'"]/g, 
         tag => ({
             '&': '&amp;',
             '<': '&lt;',
@@ -852,11 +852,16 @@ function loadTableDetails(dbName, tableName) {
     document.getElementById('db-table-title').textContent = `${dbName}.${tableName}`;
     
     // Set default select query
-    let quote = '`';
-    if (state.dbExplorer.activeDriver === 'pgsql') quote = '"';
+    let quotedTable;
+    if (state.dbExplorer.activeDriver === 'pgsql') {
+        // tables outside "public" come as "schema.table"
+        quotedTable = tableName.split('.').map(p => '"' + p.replace(/"/g, '""') + '"').join('.');
+    } else {
+        quotedTable = '`' + tableName.replace(/`/g, '``') + '`';
+    }
     
     const queryInput = document.getElementById('db-data-search-query');
-    queryInput.value = `SELECT * FROM ${quote}${tableName}${quote} LIMIT 5;`;
+    queryInput.value = `SELECT * FROM ${quotedTable} LIMIT 5;`;
     
     // Switch to data tab by default
     switchDbTab('data');
@@ -885,31 +890,19 @@ function paginateQuery(sql, page, limit) {
         cleanSql = cleanSql.slice(0, -1).trim();
     }
     
-    // Regex for LIMIT and OFFSET
-    const limitRegex = /\bLIMIT\s+(\d+)/i;
-    const offsetRegex = /\bOFFSET\s+(\d+)/i;
-    
+    // Only a LIMIT/OFFSET at the very end belongs to the statement (one inside a subquery doesn't).
+    const tailRegex = /\s+LIMIT\s+(\d+)(?:\s+OFFSET\s+\d+)?\s*$/i;
     let currentLimit = limit;
-    const limitMatch = cleanSql.match(limitRegex);
-    if (limitMatch) {
-        currentLimit = parseInt(limitMatch[1], 10);
-    } else {
-        cleanSql += ` LIMIT ${currentLimit}`;
+    const tailMatch = cleanSql.match(tailRegex);
+    if (tailMatch) {
+        currentLimit = parseInt(tailMatch[1], 10);
+        cleanSql = cleanSql.replace(tailRegex, '');
     }
     state.dbExplorer.limit = currentLimit;
     
     const offset = (page - 1) * currentLimit;
-    
-    const offsetMatch = cleanSql.match(offsetRegex);
-    if (offsetMatch) {
-        if (offset > 0) {
-            cleanSql = cleanSql.replace(offsetRegex, `OFFSET ${offset}`);
-        } else {
-            cleanSql = cleanSql.replace(/\s+OFFSET\s+\d+/i, '');
-        }
-    } else if (offset > 0) {
-        cleanSql += ` OFFSET ${offset}`;
-    }
+    cleanSql += ` LIMIT ${currentLimit}`;
+    if (offset > 0) cleanSql += ` OFFSET ${offset}`;
     
     return cleanSql + ';';
 }
@@ -1035,13 +1028,13 @@ async function executeCustomDbQuery() {
                 resultsContainer.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--accent-success);">${data.affected_rows} linha(s) afetada(s).</div>`;
             }
         } else {
-            resultsContainer.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--accent-danger);">Erro: ${data.message}</div>`;
+            resultsContainer.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--accent-danger);">Erro: ${escapeHTML(data.message)}</div>`;
         }
     } catch (err) {
         if (err.name === 'AbortError') {
             resultsContainer.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--accent-warning);">Consulta abortada localmente (o servidor ainda pode estar processando em segundo plano).</div>`;
         } else {
-            resultsContainer.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--accent-danger);">Erro na requisição: ${err.message}</div>`;
+            resultsContainer.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--accent-danger);">Erro na requisição: ${escapeHTML(err.message)}</div>`;
         }
     } finally {
         state.dbExplorer.customQueryAbortController = null;
@@ -1255,7 +1248,8 @@ window.saveDbRowInline = async function(rowIndex, btn) {
     columns.forEach(col => {
         const td = tr.querySelector(`td[data-column="${col}"]`);
         const input = td.querySelector('input');
-        newValuesObj[col] = input.value;
+        // A NULL value left empty stays NULL; an empty field on a non-NULL value is an empty string.
+        newValuesObj[col] = (input.value === '' && oldRowData[col] === null) ? null : input.value;
     });
     
     // Build keys (WHERE clause matching columns)
@@ -1274,7 +1268,7 @@ window.saveDbRowInline = async function(rowIndex, btn) {
     }
     
     btn.disabled = true;
-    btn.textContent = 'Salving...';
+    btn.textContent = 'Salvando...';
     
     const formData = new FormData();
     formData.append('action', 'db_row_update');
@@ -1283,6 +1277,7 @@ window.saveDbRowInline = async function(rowIndex, btn) {
     formData.append('table', state.dbExplorer.selectedTable);
     formData.append('keys', JSON.stringify(keysObj));
     formData.append('values', JSON.stringify(newValuesObj));
+    if (priCols.length === 0) formData.append('single_row', '1');
     
     try {
         const response = await fetch(getApiUrl(formData.get('action')), { method: 'POST', body: formData });
@@ -1328,6 +1323,7 @@ window.deleteDbRow = function(rowIndex) {
         formData.append('database', state.dbExplorer.selectedDb);
         formData.append('table', state.dbExplorer.selectedTable);
         formData.append('keys', JSON.stringify(keysObj));
+        if (priCols.length === 0) formData.append('single_row', '1');
         
         try {
             const response = await fetch(getApiUrl(formData.get('action')), { method: 'POST', body: formData });
@@ -1359,14 +1355,14 @@ window.openAddDbRowModal = function() {
         const isAuto = col.extra && col.extra.includes('auto_increment');
         
         group.innerHTML = `
-            <label class="form-label" for="row-input-${col.name}">
+            <label class="form-label" for="row-input-${escapeHTML(col.name)}">
                 ${escapeHTML(col.name)}
                 <span style="font-size:10px; color:var(--text-muted);">
                     (${escapeHTML(col.type)})${col.nullable ? '' : ' *'}${isAuto ? ' [Auto Incremento]' : ''}
                 </span>
             </label>
-            <input type="text" class="form-input row-field-input" id="row-input-${col.name}" name="${col.name}" 
-                   placeholder="${col.default !== null ? 'Padrão: ' + col.default : (col.nullable ? 'Nulo' : 'Obrigatório')}"
+            <input type="text" class="form-input row-field-input" id="row-input-${escapeHTML(col.name)}" name="${escapeHTML(col.name)}" 
+                   placeholder="${escapeHTML(col.default !== null ? 'Padrão: ' + col.default : (col.nullable ? 'Nulo' : 'Obrigatório'))}"
                    ${isAuto ? 'disabled' : ''}>
         `;
         container.appendChild(group);
@@ -1499,7 +1495,7 @@ async function renderSaveAsTree(path) {
             row.className = 'tree-row';
             row.style.cursor = 'pointer';
             row.style.padding = '4px 8px';
-            row.innerHTML = `<span>📁 ${file.name}</span>`;
+            row.innerHTML = `<span>📁 ${escapeHTML(file.name)}</span>`;
             
             row.addEventListener('click', () => {
                 currentSaveAsPath = file.path.replace(/\\/g, '/');
@@ -1513,7 +1509,7 @@ async function renderSaveAsTree(path) {
             container.innerHTML = '<div style="padding: 10px; color: var(--text-muted);">Nenhuma pasta encontrada</div>';
         }
     } catch (err) {
-        container.innerHTML = `<div style="padding: 10px; color: var(--accent-danger);">Erro: ${err.message}</div>`;
+        container.innerHTML = `<div style="padding: 10px; color: var(--accent-danger);">Erro: ${escapeHTML(err.message)}</div>`;
     }
 }
 

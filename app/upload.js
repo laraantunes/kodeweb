@@ -229,6 +229,8 @@ function uploadFile(file, targetDir) {
     });
     
     xhr.open('POST', getApiUrl(formData.get('action')), true);
+    xhr.setRequestHeader('X-CSRF-Token', getCsrfToken());
+    if (typeof state !== 'undefined') state.allFiles = null;
     xhr.send(formData);
 }
 // Columns (Structure) Logic

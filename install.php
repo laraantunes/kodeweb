@@ -3,6 +3,13 @@
 
 $auth_file = __DIR__ . '/data/auth.enc';
 $is_installed = file_exists($auth_file);
+
+// Once installed, this page never runs again: user and password are changed in Options
+// (logged in). To start over, delete data/auth.enc on the server.
+if ($is_installed) {
+    header('Location: login.php');
+    exit;
+}
 $message = '';
 $message_type = ''; // 'success' or 'error'
 

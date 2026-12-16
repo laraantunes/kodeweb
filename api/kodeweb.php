@@ -51,15 +51,48 @@ try {
             }
             
             $zip = new ZipArchive;
-            if ($zip->open($tempZip) === TRUE) {
-                $zip->extractTo($rootDir);
+            if ($zip->open($tempZip) !== TRUE) {
+                if (file_exists($tempZip)) unlink($tempZip);
+                throw new Exception("Falha ao abrir o arquivo .zip da atualização.");
+            }
+
+            // The release zip must have the app at its root; never touch local data or keys.
+            $names = [];
+            $hasConfig = false;
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $name = $zip->getNameIndex($i);
+                if ($name === 'config.php') $hasConfig = true;
+                if (strpos($name, '..') !== false || $name[0] === '/' || preg_match('#^(data|connections)/#', $name) || in_array($name, ['.env', '.key'], true)) {
+                    continue;
+                }
+                $names[] = $name;
+            }
+            if (!$hasConfig) {
                 $zip->close();
                 unlink($tempZip);
-                echo json_encode(['success' => true, 'message' => 'Aplicação atualizada para a ' . $releaseData['tag_name']]);
-            } else {
-                if (file_exists($tempZip)) unlink($tempZip);
-                throw new Exception("Falha ao extrair o arquivo .zip da atualização.");
+                throw new Exception("O .zip da versão não tem o formato esperado; nada foi alterado.");
             }
+
+            // Backup of the current app files, so a bad release can be undone by hand.
+            $backupFile = $rootDir . '/data/backup-' . preg_replace('/[^A-Za-z0-9._-]/', '', $GLOBALS['app_version'] ?? 'old') . '-' . date('Ymd-His') . '.zip';
+            $backup = new ZipArchive;
+            if ($backup->open($backupFile, ZipArchive::CREATE) === TRUE) {
+                $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($rootDir, FilesystemIterator::SKIP_DOTS));
+                foreach ($it as $f) {
+                    $rel = str_replace('\\', '/', substr($f->getPathname(), strlen($rootDir) + 1));
+                    if (preg_match('#^(data|connections|vendor|\.git)/#', $rel) || in_array($rel, ['.env', '.key'], true)) continue;
+                    $backup->addFile($f->getPathname(), $rel);
+                }
+                $backup->close();
+            }
+
+            $ok = $zip->extractTo($rootDir, $names);
+            $zip->close();
+            unlink($tempZip);
+            if (!$ok) {
+                throw new Exception("Falha ao extrair a atualização. Há um backup em data/.");
+            }
+            echo json_encode(['success' => true, 'message' => 'Aplicação atualizada para a ' . $releaseData['tag_name']]);
             break;
 
         case 'get_plugins':
@@ -171,7 +204,11 @@ try {
 
         case 'update_env':
             $isLocal = isset($_POST['local_env']) && $_POST['local_env'] === 'true';
-            $workspacePath = $_POST['workspace_path'] ?? '';
+            // Forward slashes and no quotes/newlines: the value goes into .env, read by parse_ini_file().
+            $workspacePath = str_replace(['\\', '"', "\r", "\n"], ['/', '', '', ''], trim($_POST['workspace_path'] ?? ''));
+            if ($workspacePath !== '' && !is_dir($workspacePath)) {
+                throw new Exception("A pasta '$workspacePath' não existe no servidor.");
+            }
             $env_file = $rootDir . '/.env';
             $envContent = "";
             if (file_exists($env_file)) {
@@ -182,7 +219,7 @@ try {
             }
             $envContent = trim($envContent) . "\nLOCAL_ENV=" . ($isLocal ? '1' : '0') . "\n";
             if (!empty($workspacePath)) {
-                $envContent .= "WORKSPACE_PATH=" . $workspacePath . "\n";
+                $envContent .= 'WORKSPACE_PATH="' . $workspacePath . "\"\n";
                 
                 // Update history
                 $historyFile = $rootDir . '/data/workspaces.json';
@@ -202,9 +239,7 @@ try {
 } catch (Exception $e) {
     http_response_code(400);
     
-    $log_file = $rootDir . '/kodeweb_error.log';
-    $log_message = date('Y-m-d H:i:s') . " - Action [{$action}]: " . $e->getMessage() . "\n";
-    file_put_contents($log_file, $log_message, FILE_APPEND);
+    kodeweb_log_error($action, $e->getMessage());
     
     echo json_encode([
         'success' => false,
