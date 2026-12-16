@@ -25,7 +25,7 @@
         const CURRENT_USERNAME = <?= json_encode($current_username) ?>;
         const EDITOR_THEME = <?= json_encode($editor_theme) ?>;
         window.EDITOR_PREFS = <?= json_encode((object)($editor_prefs ?? [])) ?>;
-        const APP_VERSION = <?= json_encode($app_version ?? 'v2.8.1') ?>;
+        const APP_VERSION = <?= json_encode($app_version ?? 'v2.9.0') ?>;
     </script>
     <?php
     foreach ($active_plugins as $plugin) {
