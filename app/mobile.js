@@ -19,6 +19,8 @@ function setMobileView(view) {
     }
     requestAnimationFrame(() => {
         if (state.editor) state.editor.resize();
+        // Plugins such as the interactive terminal (xterm) refit on window resize
+        window.dispatchEvent(new Event('resize'));
         if (view === 'terminal') {
             const input = document.querySelector('#panel-bottom input, #panel-bottom textarea');
             if (input) input.focus({ preventScroll: true });
@@ -46,6 +48,22 @@ document.addEventListener('DOMContentLoaded', () => {
             document.body.classList.remove('mobile-menu-open');
         }
     });
+
+    // Any tab brought to the front from a panel (file, DB explorer, FTP, diff, blame...)
+    // shows the editor. The Git tab is the "git" view itself, so it is left alone.
+    let switchingView = false;
+    const originalActivateTab = window.activateTab;
+    if (typeof originalActivateTab === 'function') {
+        window.activateTab = function (path, ...rest) {
+            const r = originalActivateTab.call(this, path, ...rest);
+            if (!switchingView && window.__kwTabsRestored && isMobileLayout()
+                && path !== 'git_explorer' && document.body.dataset.mobileView !== 'editor') {
+                switchingView = true;
+                try { setMobileView('editor'); } finally { switchingView = false; }
+            }
+            return r;
+        };
+    }
 
     // Opening a file (tree, Ctrl+P, search results) brings the editor to the front.
     const originalOpenFile = window.openFile;
