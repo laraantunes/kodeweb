@@ -1468,6 +1468,19 @@ async function saveDbRowSubmit(e) {
 }
 
 window.updateKodeWeb = function(btn) {
+    if (window.kodewebDesktop && typeof window.kodewebDesktop.checkForUpdates === 'function') {
+        const originalText = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verificando...';
+        btn.disabled = true;
+        Promise.resolve(window.kodewebDesktop.checkForUpdates())
+            .catch((err) => showToast("Erro ao verificar atualizações: " + (err && err.message ? err.message : err), "error"))
+            .finally(() => {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            });
+        return;
+    }
+
     showConfirm("Deseja realmente buscar e instalar a última atualização do KodeWeb?", async () => {
         const originalText = btn.innerHTML;
         btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Atualizando...';
