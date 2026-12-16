@@ -555,26 +555,25 @@ function filterGlobalSearchResults() {
     
     let filtered = [];
     if (!query) {
-        filtered = state.allFiles.slice(0, 15);
+        // Files of the open tabs first, then the rest of the index.
+        const open = new Set(Object.keys(state.openTabs || {}));
+        filtered = state.allFiles.filter(f => open.has(f.path)).concat(state.allFiles.filter(f => !open.has(f.path))).slice(0, 15)
+            .map(f => ({ ...f, nameIdx: [], pathIdx: [] }));
     } else {
-        filtered = state.allFiles.filter(file => {
-            return file.name.toLowerCase().includes(query) || 
-                   file.path.toLowerCase().includes(query);
-        });
-        
-        filtered.sort((a, b) => {
-            const aNameLower = a.name.toLowerCase();
-            const bNameLower = b.name.toLowerCase();
-            const aStartsWith = aNameLower.startsWith(query);
-            const bStartsWith = bNameLower.startsWith(query);
-            if (aStartsWith && !bStartsWith) return -1;
-            if (!aStartsWith && bStartsWith) return 1;
-            return a.path.localeCompare(b.path);
-        });
-        
-        filtered = filtered.slice(0, 15);
+        const q = query.replace(/\s+/g, '');
+        const scored = [];
+        for (const file of state.allFiles) {
+            // A query with "/" is about the path; otherwise the file name counts more.
+            const onName = q.includes('/') ? null : fuzzyMatch(q, file.name);
+            const onPath = fuzzyMatch(q, file.path);
+            if (!onName && !onPath) continue;
+            const score = onName ? onName.score + 100 : onPath.score;
+            scored.push({ ...file, score, nameIdx: onName ? onName.idx : [], pathIdx: onName ? [] : onPath.idx });
+        }
+        scored.sort((a, b) => b.score - a.score || a.path.length - b.path.length || a.path.localeCompare(b.path));
+        filtered = scored.slice(0, 15);
     }
-    
+
     state.searchFilteredResults = filtered;
     
     if (filtered.length === 0) {
@@ -591,14 +590,8 @@ function filterGlobalSearchResults() {
         item.dataset.path = file.path;
         item.dataset.name = file.name;
         
-        let displayName = escapeHTML(file.name);
-        let displayPath = escapeHTML(file.path);
-        
-        if (query) {
-            const regex = new RegExp('(' + escapeRegExp(query) + ')', 'gi');
-            displayName = displayName.replace(regex, '<strong style="color: var(--accent);">$1</strong>');
-            displayPath = displayPath.replace(regex, '<strong style="color: var(--accent);">$1</strong>');
-        }
+        const displayName = markFuzzy(file.name, file.nameIdx);
+        const displayPath = markFuzzy(file.path, file.pathIdx);
         
         item.innerHTML = `
             <div class="search-result-name">${displayName}</div>
@@ -614,6 +607,51 @@ function filterGlobalSearchResults() {
     });
     
     state.searchSelectedIndex = 0;
+}
+
+// Fuzzy match: every query character in order. Rewards word starts and runs of characters.
+function fuzzyMatch(query, text) {
+    const lower = text.toLowerCase().replace(/\\/g, '/'); // "/" in the query also matches Windows "\\"
+    const idx = [];
+    let score = 0, ti = 0, prev = -2;
+    for (const ch of query) {
+        // Prefer the next occurrence that starts a word ("tl" → TaskList), else the next one at all.
+        let found = -1;
+        for (let j = ti; j < lower.length; j++) {
+            if (lower[j] !== ch) continue;
+            if (found === -1) found = j;
+            if (j === prev + 1) { found = j; break; }
+            if (isWordStart(text, j)) { found = j; break; }
+        }
+        if (found === -1) return null;
+        score += 1;
+        if (found === prev + 1) score += 6;
+        if (isWordStart(text, found)) score += 8;
+        if (found === 0) score += 4;
+        idx.push(found);
+        prev = found;
+        ti = found + 1;
+    }
+    score -= text.length * 0.02;
+    return { score, idx };
+}
+
+function isWordStart(text, i) {
+    if (i === 0) return true;
+    const p = text[i - 1], c = text[i];
+    if ('/\\_-. '.includes(p)) return true;
+    return p === p.toLowerCase() && c !== c.toLowerCase(); // camelCase
+}
+
+function markFuzzy(text, idx) {
+    if (!idx || !idx.length) return escapeHTML(text);
+    const set = new Set(idx);
+    let out = '';
+    for (let i = 0; i < text.length; i++) {
+        const ch = escapeHTML(text[i]);
+        out += set.has(i) ? '<strong style="color: var(--accent);">' + ch + '</strong>' : ch;
+    }
+    return out;
 }
 
 function moveSearchSelection(direction) {
