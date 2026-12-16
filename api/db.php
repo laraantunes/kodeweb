@@ -42,7 +42,7 @@ function db_row_where($driver, $table, $keysObj, &$params, $singleRow) {
 try {
     switch ($action) {
         case 'db_connections_list':
-            $connections_dir = $rootDir . '/connections';
+            $connections_dir = kw_connections_dir();
             if (!is_dir($connections_dir)) {
                 mkdir($connections_dir, 0700, true);
             }
@@ -125,7 +125,7 @@ try {
                 'database' => $database
             ];
             
-            $connections_dir = $rootDir . '/connections';
+            $connections_dir = kw_connections_dir();
             if (!is_dir($connections_dir)) {
                 mkdir($connections_dir, 0700, true);
             }

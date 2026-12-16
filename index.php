@@ -8,8 +8,8 @@ if (file_exists(__DIR__ . '/vendor/autoload.php')) {
 }
 use Symfony\Component\Yaml\Yaml;
 
-$current_username = 'user';
-$auth_file = __DIR__ . '/data/auth.enc';
+$current_username = kw_is_desktop() ? (get_current_user() ?: 'desktop') : 'user';
+$auth_file = kw_data_dir() . '/auth.enc';
 if (file_exists($auth_file)) {
     $encData = file_get_contents($auth_file);
     $decData = KodeWebEncryption::decrypt($encData);
@@ -25,7 +25,7 @@ if (file_exists($auth_file)) {
 $plugins_dir = __DIR__ . '/plugins';
 $active_plugins = [];
 
-$user_settings_file = __DIR__ . '/data/user-settings.yaml';
+$user_settings_file = kw_data_dir() . '/user-settings.yaml';
 $active_plugin_folders = [];
 $editor_theme = 'dracula'; // default
 $editor_prefs = [];

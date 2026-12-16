@@ -1,13 +1,67 @@
 <?php
 
-$app_version = "v3.0.0";
+$app_version = "v3.1.0";
 
-$local = false;
-$env_file = __DIR__ . '/.env';
+if (!function_exists('kw_is_desktop')) {
+    function kw_is_desktop() {
+        return getenv('KODEWEB_DESKTOP') === '1';
+    }
+
+    function kw_data_dir() {
+        $custom = getenv('KODEWEB_DATA_DIR');
+        $dir = ($custom !== false && trim($custom) !== '')
+            ? rtrim(trim($custom), '/\\')
+            : __DIR__ . '/data';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0700, true);
+        }
+        return $dir;
+    }
+
+    function kw_connections_dir() {
+        $custom = getenv('KODEWEB_CONNECTIONS_DIR');
+        if ($custom !== false && trim($custom) !== '') {
+            $dir = rtrim(trim($custom), '/\\');
+        } elseif (getenv('KODEWEB_DATA_DIR') !== false && trim((string)getenv('KODEWEB_DATA_DIR')) !== '') {
+            $dir = kw_data_dir() . '/connections';
+        } else {
+            $dir = __DIR__ . '/connections';
+        }
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0700, true);
+        }
+        return $dir;
+    }
+
+    function kw_key_file() {
+        $custom = getenv('KODEWEB_KEY_FILE');
+        if ($custom !== false && trim($custom) !== '') {
+            return trim($custom);
+        }
+        if (getenv('KODEWEB_DATA_DIR') !== false && trim((string)getenv('KODEWEB_DATA_DIR')) !== '') {
+            return kw_data_dir() . '/.key';
+        }
+        return __DIR__ . '/.key';
+    }
+
+    function kw_env_file() {
+        if (getenv('KODEWEB_DATA_DIR') !== false && trim((string)getenv('KODEWEB_DATA_DIR')) !== '') {
+            return kw_data_dir() . '/.env';
+        }
+        return __DIR__ . '/.env';
+    }
+}
+
+$local = kw_is_desktop();
+$env = [];
+$env_file = kw_env_file();
 if (file_exists($env_file)) {
-    $env = parse_ini_file($env_file);
-    if (isset($env['LOCAL_ENV']) && $env['LOCAL_ENV'] == '1') {
-        $local = true;
+    $parsed_env = @parse_ini_file($env_file);
+    if (is_array($parsed_env)) {
+        $env = $parsed_env;
+        if (isset($env['LOCAL_ENV'])) {
+            $local = ($env['LOCAL_ENV'] == '1');
+        }
     }
 }
 

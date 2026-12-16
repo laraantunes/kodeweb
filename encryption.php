@@ -1,25 +1,31 @@
 <?php
 // encryption.php - Encryption utility for KodeWeb database credentials
 
+require_once __DIR__ . '/config.php';
+
 class KodeWebEncryption {
-    private static $key_file = __DIR__ . '/.key';
     private static $cipher = 'aes-256-cbc';
 
     /**
      * Retrieve or generate the encryption key.
      */
     private static function getKey() {
-        if (!file_exists(self::$key_file)) {
+        $key_file = kw_key_file();
+        if (!file_exists($key_file)) {
+            $dir = dirname($key_file);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0700, true);
+            }
             // Generate a secure random 32-byte key (256 bits)
             $key = openssl_random_pseudo_bytes(32);
             if ($key === false) {
                 // Fallback if openssl_random_pseudo_bytes fails
                 $key = random_bytes(32);
             }
-            file_put_contents(self::$key_file, $key);
-            @chmod(self::$key_file, 0600);
+            file_put_contents($key_file, $key);
+            @chmod($key_file, 0600);
         } else {
-            $key = file_get_contents(self::$key_file);
+            $key = file_get_contents($key_file);
         }
         return $key;
     }

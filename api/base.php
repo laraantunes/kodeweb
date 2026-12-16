@@ -11,6 +11,10 @@ require_once $rootDir . '/vendor/autoload.php';
 
 // Define the root workspace path (parent of kodeweb directory or custom)
 $workspace_path = dirname($rootDir);
+$env_workspace = getenv('KODEWEB_WORKSPACE_PATH');
+if ($env_workspace !== false && trim($env_workspace) !== '') {
+    $workspace_path = trim($env_workspace);
+}
 if (isset($env['WORKSPACE_PATH']) && trim($env['WORKSPACE_PATH']) !== '') {
     $workspace_path = trim($env['WORKSPACE_PATH']);
 }
@@ -69,17 +73,15 @@ function get_relative_path($absPath) {
 
 /** Path of a saved connection file. The id is checked so it cannot point elsewhere. */
 function connection_file($connection_id) {
-    global $rootDir;
     if (!is_string($connection_id) || !preg_match('/^[A-Za-z0-9_]{1,64}$/', $connection_id)) {
         throw new Exception("Conexão inválida.");
     }
-    return $rootDir . '/connections/' . $connection_id . '.enc';
+    return kw_connections_dir() . '/' . $connection_id . '.enc';
 }
 
 /** Error log lives in data/ (blocked from the web), never in the app root. */
 function kodeweb_log_error($action, $message) {
-    global $rootDir;
-    @file_put_contents($rootDir . '/data/kodeweb_error.log', date('Y-m-d H:i:s') . " - Action [{$action}]: " . $message . "\n", FILE_APPEND);
+    @file_put_contents(kw_data_dir() . '/kodeweb_error.log', date('Y-m-d H:i:s') . " - Action [{$action}]: " . $message . "\n", FILE_APPEND);
 }
 
 // Helper to get PDO connection from connection ID
@@ -217,14 +219,14 @@ function connect_ftp($connInfo) {
     if (!$ftp) {
         $error = error_get_last();
         $msg = $error ? $error['message'] : "Desconhecido";
-        @file_put_contents($GLOBALS['rootDir'] . '/data/ftp_error.log', date('Y-m-d H:i:s') . " - Connect Error ($host:$port): $msg\n", FILE_APPEND);
+        @file_put_contents(kw_data_dir() . '/ftp_error.log', date('Y-m-d H:i:s') . " - Connect Error ($host:$port): $msg\n", FILE_APPEND);
         throw new Exception("Não foi possível conectar ao servidor FTP $host:$port.");
     }
     
     if (!@ftp_login($ftp, $username, $password)) {
         $error = error_get_last();
         $msg = $error ? $error['message'] : "Desconhecido";
-        @file_put_contents($GLOBALS['rootDir'] . '/data/ftp_error.log', date('Y-m-d H:i:s') . " - Login Error ($username@$host): $msg\n", FILE_APPEND);
+        @file_put_contents(kw_data_dir() . '/ftp_error.log', date('Y-m-d H:i:s') . " - Login Error ($username@$host): $msg\n", FILE_APPEND);
         throw new Exception("Falha na autenticação FTP para o usuário $username.");
     }
     

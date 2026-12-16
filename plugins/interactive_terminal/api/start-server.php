@@ -10,7 +10,7 @@ require_once dirname(__DIR__, 3) . '/auth.php';
  * ticket created here by a logged-in session, valid for 60 seconds and used once.
  */
 function kodeweb_ws_ticket() {
-    $dir = dirname(__DIR__, 3) . '/data/ws_tickets';
+    $dir = kw_data_dir() . '/ws_tickets';
     if (!is_dir($dir)) @mkdir($dir, 0700, true);
     foreach (glob($dir . '/*') ?: [] as $old) {
         if (filemtime($old) < time() - 120) @unlink($old);
@@ -58,7 +58,7 @@ if ($is_win) {
     }
 
     // Log in data/ (blocked from the web), not in the plugin folder.
-    $logFile = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'terminal_server.log';
+    $logFile = kw_data_dir() . DIRECTORY_SEPARATOR . 'terminal_server.log';
     
     // Check if we can write to the directory
     if (!is_writable(dirname($logFile))) {

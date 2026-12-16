@@ -4,7 +4,7 @@ require_once __DIR__ . '/base.php';
 try {
     switch ($action) {
         case 'ssh_connections_list':
-            $connections_dir = $rootDir . '/connections';
+            $connections_dir = kw_connections_dir();
             if (!is_dir($connections_dir)) mkdir($connections_dir, 0700, true);
             $connections = [];
             $files = glob($connections_dir . '/*.enc');
@@ -49,7 +49,7 @@ try {
             $connectionData = [
                 'id' => $id, 'type' => 'ssh', 'name' => $name, 'host' => $host, 'port' => $port, 'username' => $username, 'password' => $password
             ];
-            $connections_dir = $rootDir . '/connections';
+            $connections_dir = kw_connections_dir();
             if (!is_dir($connections_dir)) mkdir($connections_dir, 0700, true);
             $jsonString = json_encode($connectionData);
             $encrypted = KodeWebEncryption::encrypt($jsonString);

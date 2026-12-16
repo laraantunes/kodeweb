@@ -1,7 +1,9 @@
 <?php
 // install.php
 
-$auth_file = __DIR__ . '/data/auth.enc';
+require_once __DIR__ . '/config.php';
+
+$auth_file = kw_data_dir() . '/auth.enc';
 $is_installed = file_exists($auth_file);
 
 // Once installed, this page never runs again: user and password are changed in Options
@@ -25,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message_type = 'error';
     } else {
         // Create data folder if it doesn't exist
-        $data_dir = __DIR__ . '/data';
+        $data_dir = kw_data_dir();
         if (!is_dir($data_dir)) {
             mkdir($data_dir, 0755, true);
         }
@@ -50,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             // Create .env
             $env_content = "LOCAL_ENV=" . $is_local . "\n";
-            file_put_contents(__DIR__ . '/.env', $env_content);
+            file_put_contents(kw_env_file(), $env_content);
             
             header("Location: login.php");
             exit;

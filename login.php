@@ -4,7 +4,7 @@
 require_once __DIR__ . '/session.php';
 require_once __DIR__ . '/config.php';
 
-$auth_file = __DIR__ . '/data/auth.enc';
+$auth_file = kw_data_dir() . '/auth.enc';
 
 if (!file_exists($auth_file)) {
     header("Location: install.php");
@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = $_POST['password'] ?? '';
 
     // Brute-force limit: 5 wrong attempts per IP every 15 minutes.
-    $attempts_file = __DIR__ . '/data/login_attempts.json';
+    $attempts_file = kw_data_dir() . '/login_attempts.json';
     $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
     $attempts = file_exists($attempts_file) ? (json_decode(file_get_contents($attempts_file), true) ?: []) : [];
     $now = time();

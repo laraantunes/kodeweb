@@ -4,6 +4,9 @@ require_once __DIR__ . '/base.php';
 try {
     switch ($action) {
         case 'update_kodeweb':
+            if (kw_is_desktop()) {
+                throw new Exception("No KodeWeb Desktop, as atualizações são feitas pelo instalador do aplicativo.");
+            }
             $ch = curl_init('https://api.github.com/repos/laraantunes/kodeweb/releases/latest');
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_USERAGENT, 'KodeWeb-Updater');
@@ -31,7 +34,7 @@ try {
                 throw new Exception("Nenhum arquivo de build (.zip) encontrado na última versão.");
             }
             
-            $tempZip = $rootDir . '/data/kodeweb-release-temp.zip';
+            $tempZip = kw_data_dir() . '/kodeweb-release-temp.zip';
             
             // Usando cURL para baixar o ZIP
             $ch = curl_init($zipUrl);
@@ -74,7 +77,7 @@ try {
             }
 
             // Backup of the current app files, so a bad release can be undone by hand.
-            $backupFile = $rootDir . '/data/backup-' . preg_replace('/[^A-Za-z0-9._-]/', '', $GLOBALS['app_version'] ?? 'old') . '-' . date('Ymd-His') . '.zip';
+            $backupFile = kw_data_dir() . '/backup-' . preg_replace('/[^A-Za-z0-9._-]/', '', $GLOBALS['app_version'] ?? 'old') . '-' . date('Ymd-His') . '.zip';
             $backup = new ZipArchive;
             if ($backup->open($backupFile, ZipArchive::CREATE) === TRUE) {
                 $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($rootDir, FilesystemIterator::SKIP_DOTS));
@@ -97,7 +100,7 @@ try {
 
         case 'get_plugins':
             $plugins_dir = $rootDir . '/plugins';
-            $user_settings_file = $rootDir . '/data/user-settings.yaml';
+            $user_settings_file = kw_data_dir() . '/user-settings.yaml';
             $plugins = [];
             $active_folders = [];
             
@@ -132,7 +135,7 @@ try {
 
         case 'save_plugins':
             $active_plugins = json_decode($_POST['active_plugins'] ?? '[]', true);
-            $user_settings_file = $rootDir . '/data/user-settings.yaml';
+            $user_settings_file = kw_data_dir() . '/user-settings.yaml';
             $user_settings = [];
             
             if (file_exists($user_settings_file) && class_exists('Symfony\Component\Yaml\Yaml')) {
@@ -153,7 +156,7 @@ try {
         case 'save_editor_theme':
             $theme = $_POST['theme'] ?? 'dracula';
             if ($theme === 'darcula') $theme = 'dracula';
-            $user_settings_file = $rootDir . '/data/user-settings.yaml';
+            $user_settings_file = kw_data_dir() . '/user-settings.yaml';
             $user_settings = [];
             
             if (file_exists($user_settings_file) && class_exists('Symfony\Component\Yaml\Yaml')) {
@@ -184,8 +187,8 @@ try {
             break;
 
         case 'status':
-            $auth_file = $rootDir . '/data/auth.enc';
-            $username = '';
+            $auth_file = kw_data_dir() . '/auth.enc';
+            $username = kw_is_desktop() ? (get_current_user() ?: 'desktop') : '';
             if (file_exists($auth_file)) {
                 $encData = file_get_contents($auth_file);
                 $decData = KodeWebEncryption::decrypt($encData);
@@ -196,7 +199,7 @@ try {
             }
 
             // System info, active path, and available PDO drivers
-                $historyFile = $rootDir . '/data/workspaces.json';
+                $historyFile = kw_data_dir() . '/workspaces.json';
                 $workspace_history = file_exists($historyFile) ? json_decode(file_get_contents($historyFile), true) : [];
                 if (!is_array($workspace_history)) $workspace_history = [];
 
@@ -211,6 +214,7 @@ try {
                     'workspace_path' => (isset($GLOBALS['env']['WORKSPACE_PATH']) ? $GLOBALS['env']['WORKSPACE_PATH'] : ''),
                     'workspace_history' => $workspace_history,
                     'username' => $username,
+                    'is_desktop' => kw_is_desktop(),
                 ]);
                 break;
 
@@ -221,7 +225,7 @@ try {
             if ($workspacePath !== '' && !is_dir($workspacePath)) {
                 throw new Exception("A pasta '$workspacePath' não existe no servidor.");
             }
-            $env_file = $rootDir . '/.env';
+            $env_file = kw_env_file();
             $envContent = "";
             if (file_exists($env_file)) {
                 $envContent = file_get_contents($env_file);
@@ -234,7 +238,7 @@ try {
                 $envContent .= 'WORKSPACE_PATH="' . $workspacePath . "\"\n";
                 
                 // Update history
-                $historyFile = $rootDir . '/data/workspaces.json';
+                $historyFile = kw_data_dir() . '/workspaces.json';
                 $history = file_exists($historyFile) ? json_decode(file_get_contents($historyFile), true) : [];
                 if (!is_array($history)) $history = [];
                 $history = array_values(array_unique(array_merge([$workspacePath], $history)));

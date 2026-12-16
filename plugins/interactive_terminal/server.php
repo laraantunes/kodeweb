@@ -7,6 +7,7 @@ use Ratchet\WebSocket\WsServer;
 use React\EventLoop\Loop;
 
 require dirname(dirname(__DIR__)) . '/vendor/autoload.php';
+require_once dirname(dirname(__DIR__)) . '/config.php';
 
 class TerminalServer implements MessageComponentInterface {
     protected $clients;
@@ -23,7 +24,7 @@ class TerminalServer implements MessageComponentInterface {
         parse_str((string)$conn->httpRequest->getUri()->getQuery(), $query);
         $ticket = $query['t'] ?? '';
         if (!is_string($ticket) || !preg_match('/^[a-f0-9]{64}$/', $ticket)) return false;
-        $file = dirname(dirname(__DIR__)) . '/data/ws_tickets/' . hash('sha256', $ticket);
+        $file = kw_data_dir() . '/ws_tickets/' . hash('sha256', $ticket);
         if (!is_file($file)) return false;
         $created = (int)file_get_contents($file);
         @unlink($file); // single use
@@ -56,8 +57,7 @@ class TerminalServer implements MessageComponentInterface {
                 }
                 
                 require_once dirname(dirname(__DIR__)) . '/encryption.php';
-                $rootDir = dirname(dirname(__DIR__));
-                $file = $rootDir . '/connections/' . $connId . '.enc';
+                $file = kw_connections_dir() . '/' . $connId . '.enc';
                 
                 if (file_exists($file)) {
                     $encData = file_get_contents($file);

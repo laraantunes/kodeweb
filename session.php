@@ -1,7 +1,9 @@
 <?php
 // session.php - Centralized session configuration
 
-$session_path = __DIR__ . '/data/sessions';
+require_once __DIR__ . '/config.php';
+
+$session_path = kw_data_dir() . '/sessions';
 if (!is_dir($session_path)) {
     @mkdir($session_path, 0700, true);
 }

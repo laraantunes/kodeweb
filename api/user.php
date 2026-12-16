@@ -9,7 +9,7 @@ try {
             if (empty($username)) {
                 throw new Exception("Usuário é obrigatório.");
             }
-            $auth_file = $rootDir . '/data/auth.enc';
+            $auth_file = kw_data_dir() . '/auth.enc';
             
             if (empty($password) && file_exists($auth_file)) {
                 $encData = file_get_contents($auth_file);

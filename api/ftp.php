@@ -5,7 +5,7 @@ require_once __DIR__ . '/remote_fs.php';
 try {
     switch ($action) {
         case 'ftp_connections_list':
-            $connections_dir = $rootDir . '/connections';
+            $connections_dir = kw_connections_dir();
             if (!is_dir($connections_dir)) {
                 mkdir($connections_dir, 0700, true);
             }
@@ -69,7 +69,7 @@ try {
                 'password' => $password
             ];
             
-            $connections_dir = $rootDir . '/connections';
+            $connections_dir = kw_connections_dir();
             if (!is_dir($connections_dir)) {
                 mkdir($connections_dir, 0700, true);
             }
