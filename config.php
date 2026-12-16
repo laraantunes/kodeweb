@@ -1,6 +1,6 @@
 <?php
 
-$app_version = "v2.9.0";
+$app_version = "v3.0.0";
 
 $local = false;
 $env_file = __DIR__ . '/.env';
