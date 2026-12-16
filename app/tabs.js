@@ -762,6 +762,28 @@ function openTabContextMenu(e, path) {
         { sep: true },
         { label: 'Reabrir aba fechada', hint: 'Alt+Shift+T', run: reopenClosedTab, disabled: !(state.closedTabs && state.closedTabs.length) },
     ];
+    if (tab && typeof isTextTab === 'function' && isTextTab(tab)) {
+        const comparableTabs = typeof getComparableOpenTabs === 'function' ? getComparableOpenTabs().filter(t => t.path !== path) : [];
+        items.push({ sep: true });
+        items.push({ label: 'Selecionar para comparar', run: () => selectForCompare(path, tab.name) });
+        if (state.compareTarget && state.compareTarget.path !== path) {
+            items.push({
+                label: `Comparar com ${state.compareTarget.name}`,
+                run: () => compareTargets(state.compareTarget, { path, name: tab.name }),
+            });
+        }
+        if (comparableTabs.length === 1) {
+            items.push({
+                label: `Comparar com ${comparableTabs[0].name}`,
+                run: () => compareTargets({ path, name: tab.name }, { path: comparableTabs[0].path, name: comparableTabs[0].name }),
+            });
+        } else if (comparableTabs.length > 1) {
+            items.push({
+                label: 'Comparar com outra aba…',
+                run: () => openCompareWithTabPicker(path),
+            });
+        }
+    }
     if (tab && !tab.isSpecial && !tab.isLocal && !tab.isNew) {
         items.push({ sep: true });
         items.push({ label: 'Copiar caminho', run: () => navigator.clipboard.writeText(path).then(() => showToast('Caminho copiado.', 'success')) });

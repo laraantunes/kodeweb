@@ -144,6 +144,9 @@ function showTreeContextMenu(e, path, name, isDir) {
             <div class="tree-context-menu-item" id="ctx-new-file" style="display: none;">📄+ Novo Arquivo</div>
             <div class="tree-context-menu-item" id="ctx-new-folder" style="display: none;">📁+ Nova Pasta</div>
             <div class="tree-context-menu-item" id="ctx-upload" style="display: none;">📤 Carregar arquivos</div>
+            <div class="tree-context-menu-item" id="ctx-compare-select" style="display: none;">⚖️ Selecionar para comparar</div>
+            <div class="tree-context-menu-item" id="ctx-compare-with" style="display: none;">⚖️ Comparar com selecionado</div>
+            <div class="tree-context-menu-item" id="ctx-compare-active" style="display: none;">⚖️ Comparar com aba ativa</div>
             <div class="tree-context-menu-item" id="ctx-rename">✏️ Renomear</div>
             <div class="tree-context-menu-item danger" id="ctx-delete">❌ Excluir</div>
         `;
@@ -164,6 +167,9 @@ function showTreeContextMenu(e, path, name, isDir) {
     const uploadItem = document.getElementById('ctx-upload');
     const newFileItem = document.getElementById('ctx-new-file');
     const newFolderItem = document.getElementById('ctx-new-folder');
+    const compareSelectItem = document.getElementById('ctx-compare-select');
+    const compareWithItem = document.getElementById('ctx-compare-with');
+    const compareActiveItem = document.getElementById('ctx-compare-active');
     
     if (isDir) {
         uploadItem.style.display = 'flex';
@@ -181,10 +187,51 @@ function showTreeContextMenu(e, path, name, isDir) {
             menu.classList.remove('active');
             openNewNodeModal('dir', path);
         };
+        compareSelectItem.style.display = 'none';
+        compareWithItem.style.display = 'none';
+        compareActiveItem.style.display = 'none';
     } else {
         uploadItem.style.display = 'none';
         newFileItem.style.display = 'none';
         newFolderItem.style.display = 'none';
+
+        const ext = (name.split('.').pop() || '').toLowerCase();
+        const isBinaryPreview = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'pdf'].includes(ext);
+
+        if (!isBinaryPreview && typeof selectForCompare === 'function') {
+            compareSelectItem.style.display = 'flex';
+            compareSelectItem.onclick = () => {
+                menu.classList.remove('active');
+                selectForCompare(path, name);
+            };
+
+            if (state.compareTarget && state.compareTarget.path !== path) {
+                compareWithItem.style.display = 'flex';
+                compareWithItem.textContent = `⚖️ Comparar com ${state.compareTarget.name}`;
+                compareWithItem.onclick = () => {
+                    menu.classList.remove('active');
+                    compareTargets(state.compareTarget, { path, name });
+                };
+            } else {
+                compareWithItem.style.display = 'none';
+            }
+
+            const activeTab = state.activeTabPath ? state.openTabs[state.activeTabPath] : null;
+            if (activeTab && typeof isTextTab === 'function' && isTextTab(activeTab) && activeTab.path !== path) {
+                compareActiveItem.style.display = 'flex';
+                compareActiveItem.textContent = `⚖️ Comparar com aba ativa (${activeTab.name})`;
+                compareActiveItem.onclick = () => {
+                    menu.classList.remove('active');
+                    compareTargets({ path: activeTab.path, name: activeTab.name }, { path, name });
+                };
+            } else {
+                compareActiveItem.style.display = 'none';
+            }
+        } else {
+            compareSelectItem.style.display = 'none';
+            compareWithItem.style.display = 'none';
+            compareActiveItem.style.display = 'none';
+        }
     }
 
     document.getElementById('ctx-rename').onclick = () => {

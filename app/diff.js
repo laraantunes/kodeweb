@@ -127,3 +127,224 @@ function openDiffTab(title, text, mode) {
     createTabUI(path, title);
     activateTab(path);
 }
+
+// --- Compare any two files or open tabs side-by-side ---
+
+function isTextTab(tab) {
+    return !!(tab && tab.session && !tab.isImage && !tab.isPdf && !tab.isVirtual);
+}
+
+function getComparableOpenTabs() {
+    if (typeof orderedTabPaths !== 'function') return [];
+    return orderedTabPaths()
+        .map(p => state.openTabs[p])
+        .filter(isTextTab);
+}
+
+async function readCompareSource(target) {
+    // Prefer open tab session so unsaved edits and untitled tabs are compared accurately.
+    const tab = state.openTabs && state.openTabs[target.path];
+    if (isTextTab(tab)) {
+        const suffix = tab.isDirty ? ' (modificado)' : '';
+        return {
+            path: tab.path,
+            name: (tab.name || target.name || target.path) + suffix,
+            text: tab.session.getValue(),
+        };
+    }
+
+    const formData = new FormData();
+    if (target.path.startsWith('ftp://')) {
+        const parts = target.path.replace('ftp://', '').split('/');
+        const connId = parts.shift();
+        const ftpPath = '/' + parts.join('/');
+        formData.append('action', 'ftp_file_read');
+        formData.append('connection_id', connId);
+        formData.append('path', ftpPath);
+    } else {
+        formData.append('action', 'file_read');
+        formData.append('path', target.path);
+    }
+
+    const response = await fetch(getApiUrl(formData.get('action')), { method: 'POST', body: formData });
+    const data = await response.json();
+    if (!data.success) throw new Error(data.message || 'Falha ao ler arquivo.');
+
+    return {
+        path: target.path,
+        name: target.name || target.path.split(/[\\/]/).pop(),
+        text: data.content || '',
+    };
+}
+
+function selectForCompare(path, name) {
+    state.compareTarget = {
+        path,
+        name: name || path.split(/[\\/]/).pop(),
+    };
+    showToast(`Selecionado para comparar: ${state.compareTarget.name}. Agora escolha outro arquivo ou aba.`, 'info');
+}
+
+async function compareTargets(leftTarget, rightTarget) {
+    if (!leftTarget || !rightTarget) return;
+    if (leftTarget.path === rightTarget.path) {
+        showToast('Selecione dois arquivos ou abas diferentes para comparar.', 'info');
+        return;
+    }
+    try {
+        const [left, right] = await Promise.all([
+            readCompareSource(leftTarget),
+            readCompareSource(rightTarget),
+        ]);
+        openCompareModal(left, right, false);
+    } catch (err) {
+        showToast('Erro ao comparar: ' + err.message, 'error');
+    }
+}
+
+function openCompareModal(left, right, showFull = false) {
+    let modal = document.getElementById('modal-compare-diff');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.className = 'modal-overlay git-diff-modal';
+        modal.id = 'modal-compare-diff';
+        modal.innerHTML = `<div class="modal-content">
+            <div class="git-diff-head">
+                <h3 id="compare-diff-title"></h3>
+                <span id="compare-diff-sub" style="font-size:12px;color:var(--text-muted);"></span>
+                <button class="btn btn-sm" id="compare-swap-btn" title="Inverter esquerda e direita">⇄ Inverter</button>
+                <button class="btn btn-sm" id="compare-mode-btn"></button>
+                <button class="btn btn-sm" id="compare-unified-btn">Ver unificado</button>
+                <button class="btn btn-sm" onclick="closeModal('modal-compare-diff')">Fechar</button>
+            </div>
+            <div class="git-diff-body" id="compare-diff-body"></div>
+        </div>`;
+        document.body.appendChild(modal);
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeModal('modal-compare-diff'); });
+    }
+
+    const normLeft = (left.text || '').replace(/\r\n/g, '\n');
+    const normRight = (right.text || '').replace(/\r\n/g, '\n');
+    const diff = diffHunks(normLeft, normRight, showFull ? 1000000 : 3);
+
+    let added = 0;
+    let removed = 0;
+    diff.hunks.forEach(h => h.lines.forEach(l => {
+        if (l.op === '+') added++;
+        else if (l.op === '-') removed++;
+    }));
+
+    document.getElementById('compare-diff-title').textContent = `${left.name}  ×  ${right.name}`;
+    const stats = diff.hunks.length ? `+${added} / -${removed} linhas` : 'Sem diferenças';
+    document.getElementById('compare-diff-sub').textContent = `${left.path}  →  ${right.path}  (${stats})`;
+
+    document.getElementById('compare-swap-btn').onclick = () => openCompareModal(right, left, showFull);
+    const modeBtn = document.getElementById('compare-mode-btn');
+    modeBtn.textContent = showFull ? 'Só diferenças' : 'Arquivo inteiro';
+    modeBtn.onclick = () => openCompareModal(left, right, !showFull);
+
+    document.getElementById('compare-unified-btn').onclick = () => {
+        const u = unifiedLineDiff(normLeft, normRight, left.name, right.name);
+        closeModal('modal-compare-diff');
+        if (!u) {
+            showToast('Os arquivos são idênticos.', 'info');
+            return;
+        }
+        openDiffTab(`[Diff] ${left.name} × ${right.name}`, u);
+    };
+
+    const body = document.getElementById('compare-diff-body');
+    body.innerHTML = '';
+    modal.classList.add('active');
+
+    if (!diff.hunks.length) {
+        body.innerHTML = '<div style="padding:24px;color:var(--text-muted);text-align:center;">Os arquivos são idênticos.</div>';
+        return;
+    }
+
+    diff.hunks.forEach((h) => {
+        const head = document.createElement('div');
+        head.className = 'git-hunk-head';
+        head.innerHTML = `<span>@@ -${h.oldStart},${h.oldCount} +${h.newStart},${h.newCount} @@</span>`;
+        body.appendChild(head);
+
+        const table = document.createElement('table');
+        table.className = 'git-sbs';
+        const lines = h.lines;
+        let i = 0;
+        const addRow = (l, r) => {
+            const tr = document.createElement('tr');
+            const cell = (cls, text) => {
+                const td = document.createElement('td');
+                td.className = cls;
+                td.textContent = text;
+                tr.appendChild(td);
+            };
+            cell('ln', l ? l.oldNo : '');
+            cell(l ? (l.op === '-' ? 'del' : '') : 'empty', l ? l.text.replace(/\r$/, '') : '');
+            cell('sep', '');
+            cell('ln', r ? r.newNo : '');
+            cell(r ? (r.op === '+' ? 'add' : '') : 'empty', r ? r.text.replace(/\r$/, '') : '');
+            table.appendChild(tr);
+        };
+        while (i < lines.length) {
+            if (lines[i].op === ' ') { addRow(lines[i], lines[i]); i++; continue; }
+            const dels = [], adds = [];
+            while (i < lines.length && lines[i].op === '-') dels.push(lines[i++]);
+            while (i < lines.length && lines[i].op === '+') adds.push(lines[i++]);
+            for (let k = 0; k < Math.max(dels.length, adds.length); k++) {
+                addRow(dels[k] || null, adds[k] || null);
+            }
+        }
+        body.appendChild(table);
+    });
+}
+
+function openCompareWithTabPicker(basePath) {
+    const baseTab = state.openTabs[basePath];
+    if (!isTextTab(baseTab)) return;
+    const others = getComparableOpenTabs().filter(t => t.path !== basePath);
+    if (!others.length) {
+        showToast('Abra outra aba de texto para comparar.', 'info');
+        return;
+    }
+    if (others.length === 1) {
+        compareTargets({ path: baseTab.path, name: baseTab.name }, { path: others[0].path, name: others[0].name });
+        return;
+    }
+
+    let modal = document.getElementById('modal-compare-picker');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.className = 'modal-overlay';
+        modal.id = 'modal-compare-picker';
+        modal.innerHTML = `<div class="modal-content" style="max-width:460px;">
+            <div class="modal-header">
+                <h3 id="compare-picker-title">Comparar com outra aba</h3>
+                <button class="modal-close" onclick="closeModal('modal-compare-picker')">&times;</button>
+            </div>
+            <div class="modal-body" id="compare-picker-list" style="display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow-y:auto;"></div>
+            <div class="modal-footer">
+                <button class="btn" onclick="closeModal('modal-compare-picker')">Cancelar</button>
+            </div>
+        </div>`;
+        document.body.appendChild(modal);
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeModal('modal-compare-picker'); });
+    }
+
+    document.getElementById('compare-picker-title').textContent = `Comparar "${baseTab.name}" com...`;
+    const list = document.getElementById('compare-picker-list');
+    list.innerHTML = '';
+    others.forEach(t => {
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.style.cssText = 'text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;';
+        btn.innerHTML = `<strong>${escapeHTML(t.name)}${t.isDirty ? ' •' : ''}</strong><span style="font-size:11px;color:var(--text-muted);">${escapeHTML(t.path)}</span>`;
+        btn.onclick = () => {
+            closeModal('modal-compare-picker');
+            compareTargets({ path: baseTab.path, name: baseTab.name }, { path: t.path, name: t.name });
+        };
+        list.appendChild(btn);
+    });
+    modal.classList.add('active');
+}
