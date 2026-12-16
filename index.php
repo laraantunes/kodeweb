@@ -111,6 +111,15 @@ if (is_dir($plugins_dir)) {
         <?php require 'templates/sidebar_right.php'; ?>
     </div>
 
+    <!-- Phone layout: one panel at a time (only shown under 768px) -->
+    <nav class="mobile-nav" id="mobile-nav" aria-label="Painéis">
+        <button type="button" data-view="files"><span>📁</span>Arquivos</button>
+        <button type="button" data-view="editor"><span>📝</span>Editor</button>
+        <button type="button" data-view="terminal"><span>🖥️</span>Terminal</button>
+        <button type="button" data-view="git"><span>🌿</span>Git</button>
+        <button type="button" data-view="db"><span>🔌</span>Banco</button>
+    </nav>
+
     <?php require 'templates/modals.php'; ?>
 
     <!-- Toast Notifications Container -->

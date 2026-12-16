@@ -18,7 +18,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     restorePanelsState();
-    restoreTabsState();
+    // The phone layout only follows file opens after the saved tabs are back.
+    Promise.resolve(restoreTabsState()).finally(() => { window.__kwTabsRestored = true; });
 
     // Register Service Worker with version cache-busting for CDNs/Cloudflare
     if ('serviceWorker' in navigator) {

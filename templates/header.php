@@ -13,6 +13,8 @@
     </div>
 
     <!-- Toggle buttons on the right -->
+    <button class="mobile-menu-btn" id="mobile-menu-btn" type="button" title="Mais opções" aria-label="Mais opções">⋯</button>
+
     <div class="panel-toggles">
         <span id="global-loading" style="display: none; align-items: center; margin-right: 15px; color: var(--accent); font-size: 13px; font-weight: 500;">
             <svg viewBox="0 0 50 50" style="width: 16px; height: 16px; animation: spin 1s linear infinite;">
