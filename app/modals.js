@@ -1022,6 +1022,7 @@ function openCustomDbQueryView() {
             enableLiveAutocompletion: true
         });
         
+        state.dbExplorer.customQueryEditor.completers = [sqlSchemaCompleter].concat(ace.require('ace/ext/language_tools').keyWordCompleter ? [ace.require('ace/ext/language_tools').keyWordCompleter] : []);
         state.dbExplorer.customQueryEditor.commands.addCommand({
             name: 'runCustomQuery',
             bindKey: {win: 'Ctrl-Enter',  mac: 'Command-Enter'},
@@ -1058,7 +1059,7 @@ async function executeCustomDbQuery() {
     const formData = new FormData();
     formData.append('action', 'db_query_execute');
     formData.append('connection_id', connId);
-    formData.append('database', state.dbExplorer.currentDatabase || '');
+    formData.append('database', state.dbExplorer.selectedDb || '');
     formData.append('sql', sql);
     
     state.dbExplorer.customQueryAbortController = new AbortController();
@@ -1072,6 +1073,8 @@ async function executeCustomDbQuery() {
         const data = await response.json();
         
         if (data.success) {
+            addSqlHistory(connId, state.dbExplorer.selectedDb || '', sql);
+            setLastResult('custom', data.is_select ? { columns: data.columns, rows: data.rows, sql } : null);
             if (data.is_select) {
                 renderCustomQueryGrid(data.columns, data.rows);
             } else {

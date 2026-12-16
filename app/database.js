@@ -290,6 +290,8 @@ async function executeSqlQuery() {
         resultsContainer.innerHTML = '';
         
         if (data.success) {
+            addSqlHistory(state.activeConnectionId, '', sql);
+            setLastResult('sidebar', data.is_select ? { columns: data.columns, rows: data.rows, sql } : null);
             if (data.is_select) {
                 if (data.rows.length === 0) {
                     resultsContainer.innerHTML = '<div style="padding:10px; color:var(--text-muted);">Nenhum resultado retornado.</div>';
@@ -323,6 +325,7 @@ async function executeSqlQuery() {
                 resultsContainer.innerHTML = `<div style="padding:10px; color:var(--accent-success);">Comando executado com sucesso. Linhas afetadas: ${data.affected_rows}</div>`;
             }
         } else {
+            setLastResult('sidebar', null);
             resultsContainer.innerHTML = `<div style="padding:10px; color:var(--accent-error); font-family:var(--font-mono); font-size:12px; white-space:pre-wrap;">${escapeHTML(data.message)}</div>`;
         }
     } catch (err) {

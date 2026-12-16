@@ -37,7 +37,10 @@
                     <span class="db-table-badge" style="background-color: var(--accent-primary);">SQL</span>
                     <h2>Consulta SQL Personalizada</h2>
                 </div>
-                <div style="display: flex; gap: 8px;">
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button class="btn btn-sm" id="db-custom-history-btn" title="Consultas executadas nesta conexão" onclick="openSqlHistoryMenu(event, 'custom')">🕘 Histórico</button>
+                    <button class="btn btn-sm" id="db-custom-export-csv-btn" style="display: none;" onclick="exportLastResult('custom', 'csv')" title="Baixar o resultado em CSV">⬇ CSV</button>
+                    <button class="btn btn-sm" id="db-custom-export-sql-btn" style="display: none;" onclick="exportLastResult('custom', 'sql')" title="Baixar o resultado como INSERTs">⬇ SQL</button>
                     <button class="btn btn-sm" id="db-cancel-custom-query-btn" style="display: none;">🛑 Cancelar</button>
                     <button class="btn btn-primary btn-sm" id="db-run-custom-query-btn">▶️ Executar Consulta</button>
                 </div>

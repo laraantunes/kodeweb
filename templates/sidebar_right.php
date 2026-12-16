@@ -22,8 +22,12 @@
         <div class="db-query-section">
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <h4 style="font-size: 12px; color: var(--text-muted); font-weight:500;">Consulta SQL</h4>
-                <button class="btn btn-sm btn-primary" id="execute-query-btn" style="padding:4px 10px;"
-                    disabled>Executar</button>
+                <div style="display:flex; gap:4px;">
+                    <button class="btn btn-sm" id="sidebar-history-btn" style="padding:4px 8px;" title="Histórico de consultas" onclick="openSqlHistoryMenu(event, 'sidebar')">🕘</button>
+                    <button class="btn btn-sm" id="sidebar-export-csv-btn" style="padding:4px 8px; display:none;" title="Baixar o resultado em CSV" onclick="exportLastResult('sidebar', 'csv')">⬇ CSV</button>
+                    <button class="btn btn-sm btn-primary" id="execute-query-btn" style="padding:4px 10px;"
+                        disabled>Executar</button>
+                </div>
             </div>
 
             <span id="active-db-label" style="font-size:11px; color: var(--text-muted); font-style:italic;">Sem

@@ -55,7 +55,7 @@ window.fetch = async function(input, init) {
 function getApiUrl(action) {
     if (!action) return 'api.php';
     const files = ['files_list', 'files_list_recursive', 'file_read', 'file_serve', 'file_save', 'file_create', 'file_upload', 'file_rename', 'file_delete', 'files_search', 'files_replace'];
-    const db = ['db_connections_list', 'db_connection_save', 'db_connection_delete', 'db_query_execute', 'db_list_databases', 'db_list_tables', 'db_table_structure', 'db_column_add', 'db_column_delete', 'db_column_modify', 'db_row_insert', 'db_row_update', 'db_row_delete'];
+    const db = ['db_connections_list', 'db_connection_save', 'db_connection_delete', 'db_query_execute', 'db_list_databases', 'db_list_tables', 'db_table_structure', 'db_column_add', 'db_column_delete', 'db_column_modify', 'db_row_insert', 'db_row_update', 'db_row_delete', 'db_schema'];
     const ftp = ['ftp_connections_list', 'ftp_connection_save', 'ftp_connection_delete', 'ftp_test', 'ftp_list', 'ftp_file_read', 'ftp_file_save', 'ftp_transfer_batch_local', 'ftp_transfer_local', 'ftp_transfer_batch_remote', 'ftp_transfer_remote', 'ftp_list_recursive', 'ftp_mkdir', 'ftp_delete', 'ftp_rename', 'ftp_file_upload'];
     const terminal = ['terminal_cmd'];
     const ssh = ['ssh_connections_list', 'ssh_connection_save', 'ssh_connection_delete', 'ssh_test_connection', 'ssh_terminal_cmd'];

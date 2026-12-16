@@ -202,6 +202,32 @@ try {
             ]);
             break;
 
+        case 'db_schema':
+            // Tables and their columns, for SQL autocomplete.
+            $connection_id = $_POST['connection_id'] ?? '';
+            $database = $_POST['database'] ?? '';
+            $conn = get_pdo_connection($connection_id, empty($database) ? null : $database);
+            $pdo = $conn['pdo'];
+            $driver = $conn['driver'];
+            $schema = [];
+            if ($driver === 'mysql') {
+                $stmt = $pdo->query("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION LIMIT 20000");
+                foreach ($stmt->fetchAll(PDO::FETCH_NUM) as [$t, $c]) $schema[$t][] = $c;
+            } elseif ($driver === 'pgsql') {
+                $stmt = $pdo->query("SELECT CASE WHEN table_schema = 'public' THEN table_name ELSE table_schema || '.' || table_name END, column_name
+                    FROM information_schema.columns WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+                    ORDER BY table_schema, table_name, ordinal_position LIMIT 20000");
+                foreach ($stmt->fetchAll(PDO::FETCH_NUM) as [$t, $c]) $schema[$t][] = $c;
+            } elseif ($driver === 'sqlite') {
+                $tables = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1000")->fetchAll(PDO::FETCH_COLUMN);
+                foreach ($tables as $t) {
+                    $cols = $pdo->query("PRAGMA table_info(`" . str_replace('`', '``', $t) . "`)")->fetchAll();
+                    $schema[$t] = array_map(fn($c) => $c['name'], $cols);
+                }
+            }
+            echo json_encode(['success' => true, 'driver' => $driver, 'schema' => (object)$schema]);
+            break;
+
         case 'db_list_databases':
             $connection_id = $_GET['connection_id'] ?? $_POST['connection_id'] ?? '';
             $conn = get_pdo_connection($connection_id);
