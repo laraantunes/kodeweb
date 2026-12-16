@@ -10,14 +10,26 @@
 
 *   **Editor de Código Ace**: Integrado via CDN com tema Darcula, autocomplete inteligente e suporte a realce de sintaxe para dezenas de linguagens e atalhos globais de salvamento.
 *   **Gerenciador de Arquivos**: Árvore de arquivos carregada sob demanda. Suporta criação, renomeação, deleção e drag-and-drop de arquivos locais para upload no servidor.
-*   **Git Integrado**: Painel visual de versionamento! Veja arquivos modificados (Staged/Unstaged), visualize o Diff completo em uma aba dedicada, faça commits, push, pull, e navegue por uma árvore visual do `git log`.
+*   **Busca no Conteúdo (`Ctrl+Shift+F`)**: Procure texto em todos os arquivos do projeto, com diferenciar maiúsculas, palavra inteira, expressão regular e filtros de pastas/arquivos (incluir e excluir). Os resultados aparecem agrupados por arquivo e abrem na linha certa; **Substituir tudo** pede confirmação antes de gravar.
+*   **Abrir Arquivo Rápido (`Ctrl+P`)**: Busca aproximada pelo nome e pelo caminho (ex.: `apifil` encontra `api/files.php`).
+*   **Abas mais práticas**: Clique direito na aba para fechar a aba, as outras, as da direita, as salvas ou todas, copiar o caminho e reabrir a última aba fechada (`Alt+Shift+T`).
+*   **Conflito ao Salvar**: Se o arquivo mudou no disco enquanto estava aberto, o botão **Comparar** mostra as diferenças antes de você decidir.
+*   **Preferências do Editor e `.editorconfig`**: Fonte, tamanho, tabulação, espaços ou tabs, quebra de linha e caracteres invisíveis nas Opções. Arquivos `.editorconfig` do projeto são respeitados (indentação, fim de linha, espaços no fim e linha final ao salvar).
+*   **Git Integrado**: Painel visual de versionamento! Veja arquivos modificados (Staged/Unstaged), faça commits, push, pull, e navegue por uma árvore visual do `git log`. Também:
+    *   Trocar e criar **branches** e guardar alterações no **stash** (guardar, aplicar, descartar).
+    *   **Diff lado a lado**, com preparar ou retirar do commit **trecho por trecho**.
+    *   **Blame** do arquivo (quem alterou cada linha) e **desfazer o último commit** (quando ainda não foi enviado).
 *   **Terminal Multitarefa (Local e SSH)**: Um terminal emulado que rastreia diretórios locais de forma inteligente. E mais: você pode salvar credenciais SSH (usando senhas criptografadas no servidor) e abrir abas de terminal conectadas diretamente em seus servidores remotos!
 *   **Explorador de Banco de Dados (DB Explorer)**:
     *   Suporte a **MySQL**, **PostgreSQL** e **SQLite**.
     *   Navegue por bancos e tabelas visualmente no painel central da IDE.
     *   Editor global de **Consultas SQL Customizadas** com Syntax Highlighting e atalho `Ctrl+Enter` para rodar instruções livres.
+    *   **Autocompletar** com nomes de tabelas e colunas do banco selecionado (inclusive depois de `alias.`).
+    *   **Histórico** das consultas executadas e **exportação** do resultado em CSV ou `INSERT`.
     *   Interface elegante para listar, editar e gerenciar as conexões.
-*   **Cliente FTP Embutido**: Salve conexões FTP e navegue/edite arquivos de servidores remotos diretamente no KodeWeb como se fossem locais.
+*   **Cliente FTP e SFTP Embutido**: Salve conexões FTP ou SFTP (via `phpseclib3`, sem extensão extra) e navegue/edite arquivos de servidores remotos diretamente no KodeWeb como se fossem locais.
+*   **Funciona no Celular**: Em telas pequenas a IDE ganha uma barra inferior (Arquivos, Editor, Terminal, Git e Banco) e um menu com os outros painéis. Instalada como app no Android, recebe arquivos e textos pelo **Compartilhar**.
+*   **Integração com o KodeWeb Explorer**: Com o [KodeWeb Explorer](https://github.com/laraantunes/kodewebexplorer) instalado na mesma hospedagem, **Abrir na IDE** no Explorer abre o arquivo direto aqui.
 *   **Busca Global Avançada**: Encontre qualquer termo ou expressão dentro do seu projeto inteiro através do atalho rápido de busca em arquivos.
 *   **Criptografia AES-256-CBC**: Todas as senhas (bancos, FTP, SSH, Login) são salvas em sua máquina host de forma blindada, protegidas via chaves dinâmicas na pasta de conexões.
 
@@ -30,7 +42,7 @@
 3.  **Extensões do PHP**:
     *   `openssl` (necessária para criptografia das credenciais).
     *   `pdo` e drivers (ex: `pdo_mysql`, `pdo_pgsql`, `pdo_sqlite`) para banco de dados.
-    *   `ftp` (para o explorador FTP remoto).
+    *   `ftp` (para conexões FTP; o SFTP usa a `phpseclib3` incluída).
     *   Habilitação das funções shell (`shell_exec`, `exec`, `proc_open`) para funcionamento do Git e Terminal local.
     *   (O terminal SSH utiliza internamente a biblioteca `phpseclib3`, não exigindo extensões nativas extras).
 
@@ -83,11 +95,15 @@ Basta abrir o menu `Opções` -> `Sobre` na interface e clicar em **Buscar Atual
 
 *   **Salvar arquivo**: `Ctrl + S` (Windows/Linux) ou `Cmd + S` (macOS).
 *   **Fechar aba**: `Alt + W` / `Option + W`.
-*   **Busca Global de Arquivos**: `Ctrl + P` / `Cmd + P`.
+*   **Abrir arquivo rápido**: `Ctrl + P` / `Cmd + P`.
+*   **Buscar no conteúdo dos arquivos**: `Ctrl + Shift + F`.
+*   **Reabrir a última aba fechada**: `Alt + Shift + T`.
 *   **Rodar SQL**: `Ctrl + Enter` (dentro da tela de Consulta Customizada do DB Explorer).
 *   **Alternar painel lateral**: `Ctrl + B` ou arraste a barra de expansão.
 *   **Alternar Markdown Preview**: Abra um arquivo `.md` e clique no botão de preview na janela de edição.
 
-## 📱 Quer um editor dedicado para celulares?
+## 📱 No celular
 
-Experimente o [KodeWeb Lite](https://github.com/laraantunes/kodeweblite), o "irmão mais novo" do KodeWeb IDE, criado especialmente para ser usado em celulares!
+A IDE é responsiva: abra no navegador do celular e, no Chrome, use **Instalar app** para ter o ícone na tela inicial e receber arquivos pelo Compartilhar do Android.
+
+O [KodeWeb Lite](https://github.com/laraantunes/kodeweblite), que era a versão para celular, foi aposentado. Se você usava o Lite, a última versão dele copia as conexões salvas (banco, FTP e SSH) para a IDE instalada ao lado.
