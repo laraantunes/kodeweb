@@ -3,6 +3,10 @@ FROM php:8.2-apache
 # Habilitar módulos do Apache necessários
 RUN a2enmod rewrite proxy proxy_http proxy_wstunnel headers
 
+# The official image ignores .htaccess (AllowOverride None); the app relies on it to keep
+# .env, .key, data/ and connections/ from being served.
+RUN sed -i '/<Directory \/var\/www\/>/,/<\/Directory>/ s/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
+
 # Instalar dependências do sistema e extensões do PHP
 RUN apt-get update && apt-get install -y \
     git \
