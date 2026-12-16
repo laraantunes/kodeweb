@@ -13,6 +13,7 @@
 <script src="<?= kw_asset('app/upload.js') ?>"></script>
 <script src="<?= kw_asset('app/storage.js') ?>"></script>
 <script src="<?= kw_asset('app/markdown.js') ?>"></script>
+<script src="<?= kw_asset('app/search.js') ?>"></script>
 <script src="<?= kw_asset('app/modals.js') ?>"></script>
 <script src="<?= kw_asset('app/init.js') ?>"></script>
 <?php

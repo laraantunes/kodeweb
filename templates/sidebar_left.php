@@ -1,5 +1,28 @@
 <!-- Left panel (Files Explorer) -->
 <aside class="sidebar-panel" id="panel-left" style="width: 270px;">
+    <div class="sidebar-view-tabs">
+        <button type="button" class="sidebar-view-tab active" data-view="files" onclick="switchLeftView('files')">Arquivos</button>
+        <button type="button" class="sidebar-view-tab" data-view="search" onclick="switchLeftView('search')" title="Buscar nos arquivos (Ctrl+Shift+F)">Buscar</button>
+    </div>
+    <div id="left-view-search" class="content-search" style="display: none;">
+        <div class="content-search-row">
+            <input type="text" id="content-search-input" placeholder="Buscar" autocomplete="off" spellcheck="false">
+            <div class="content-search-flags">
+                <button type="button" class="cs-flag" id="cs-case" title="Diferenciar maiúsculas">Aa</button>
+                <button type="button" class="cs-flag" id="cs-word" title="Palavra inteira">ab</button>
+                <button type="button" class="cs-flag" id="cs-regex" title="Expressão regular">.*</button>
+            </div>
+        </div>
+        <div class="content-search-row">
+            <input type="text" id="content-replace-input" placeholder="Substituir por…" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn content-search-replace-btn" id="cs-replace-all" title="Substituir em todos os resultados">Substituir tudo</button>
+        </div>
+        <input type="text" id="content-search-include" placeholder="Incluir: ex. src, *.php" autocomplete="off" spellcheck="false">
+        <input type="text" id="content-search-exclude" placeholder="Ignorar: ex. dist, *.min.js (vendor, node_modules e .git já ficam fora)" autocomplete="off" spellcheck="false">
+        <div class="content-search-summary" id="content-search-summary"></div>
+        <div class="content-search-results" id="content-search-results"></div>
+    </div>
+    <div id="left-view-files" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
     <div class="sidebar-header">
         <span>Explorer</span>
         <div class="panel-actions">
@@ -61,5 +84,6 @@
             <li style="color: var(--text-muted); font-size:12px; text-align:center; padding-top:20px;">
                 Carregando arquivos...</li>
         </ul>
+    </div>
     </div>
 </aside>

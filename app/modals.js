@@ -197,6 +197,12 @@ function initEventListeners() {
             }
         }
         
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+            e.preventDefault();
+            openContentSearch();
+            return;
+        }
+
         const isP = e.key.toLowerCase() === 'p';
         const isCtrlP = (e.ctrlKey || e.metaKey) && isP;
         if (isCtrlP) {

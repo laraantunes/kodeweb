@@ -1545,3 +1545,94 @@ body {
         stroke-dashoffset: -124;
     }
 }
+
+/* Left panel views: Arquivos / Buscar */
+.sidebar-view-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border-color);
+    background-color: rgba(0,0,0,0.15);
+    flex-shrink: 0;
+}
+.sidebar-view-tab {
+    flex: 1;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    padding: 7px 0;
+    cursor: pointer;
+}
+.sidebar-view-tab:hover { color: var(--text-primary); }
+.sidebar-view-tab.active { color: var(--text-active); border-bottom-color: var(--accent); }
+
+.content-search {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+}
+.content-search input[type="text"] {
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 12px;
+    outline: none;
+}
+.content-search input[type="text"]:focus { border-color: var(--accent); }
+.content-search-row { display: flex; gap: 4px; align-items: center; }
+.content-search-row input[type="text"] { flex: 1; min-width: 0; }
+.content-search-flags { display: flex; gap: 2px; }
+.cs-flag {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 3px 5px;
+    border-radius: 3px;
+    cursor: pointer;
+}
+.cs-flag:hover { background: var(--bg-hover); color: var(--text-primary); }
+.cs-flag.active { border-color: var(--accent); color: var(--text-active); background: rgba(189,0,255,0.15); }
+.content-search-replace-btn { font-size: 11px; padding: 5px 8px; white-space: nowrap; }
+.content-search-summary { font-size: 11px; color: var(--text-muted); min-height: 14px; }
+.content-search-results { flex: 1; overflow: auto; font-size: 12px; }
+.cs-file {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 4px;
+    cursor: pointer;
+    color: var(--text-primary);
+    border-radius: 3px;
+    user-select: none;
+}
+.cs-file:hover { background: var(--bg-hover); }
+.cs-file-name { font-weight: 600; white-space: nowrap; }
+.cs-file-dir { color: var(--text-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.cs-file-count { background: var(--bg-hover); color: var(--text-muted); border-radius: 8px; padding: 0 6px; font-size: 10px; }
+.cs-file.collapsed + .cs-matches { display: none; }
+.cs-match {
+    display: flex;
+    gap: 6px;
+    padding: 2px 4px 2px 18px;
+    cursor: pointer;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-primary);
+    white-space: pre;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-radius: 3px;
+}
+.cs-match:hover { background: var(--bg-hover); }
+.cs-line { color: var(--text-muted); min-width: 28px; text-align: right; flex-shrink: 0; }
+.cs-text { overflow: hidden; text-overflow: ellipsis; }
+.cs-hit { background: rgba(234, 179, 8, 0.35); color: var(--text-active); border-radius: 2px; }

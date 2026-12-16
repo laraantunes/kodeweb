@@ -318,6 +318,161 @@ try {
             ]);
             break;
 
+        case 'files_search':
+        case 'files_replace':
+            // Search (and optionally replace) text across the workspace files.
+            $query = (string)($_POST['query'] ?? '');
+            if ($query === '') {
+                throw new Exception("Digite o texto da busca.");
+            }
+            $useRegex = ($_POST['regex'] ?? '') === '1';
+            $caseSensitive = ($_POST['case'] ?? '') === '1';
+            $wholeWord = ($_POST['word'] ?? '') === '1';
+            // The delimiter is "~": escape it in a user regex (preg_quote already does it for plain text).
+            $pattern = $useRegex ? preg_replace('/(?<!\\\\)~/', '\\~', $query) : preg_quote($query, '~');
+            if ($wholeWord) $pattern = '\b(?:' . $pattern . ')\b';
+            $pattern = '~' . $pattern . '~u' . ($caseSensitive ? '' : 'i');
+            if (@preg_match($pattern, '') === false) {
+                throw new Exception("Expressão regular inválida.");
+            }
+
+            $splitGlobs = function ($raw) {
+                $out = [];
+                foreach (preg_split('/[,\n]+/', (string)$raw) as $g) {
+                    $g = trim(str_replace('\\', '/', $g));
+                    if ($g !== '') $out[] = $g;
+                }
+                return $out;
+            };
+            $includes = $splitGlobs($_POST['include'] ?? '');
+            $excludes = array_merge(['node_modules', 'vendor', '.git', 'connections'], $splitGlobs($_POST['exclude'] ?? ''));
+            // "src" or "src/**" match the folder and everything below it; "*.php" matches by name.
+            $globMatch = function ($glob, $relPath) {
+                $glob = rtrim($glob, '/');
+                if (substr($glob, -3) === '/**') $glob = substr($glob, 0, -3);
+                $name = basename($relPath);
+                if (strpos($glob, '/') === false && fnmatch($glob, $name)) return true;
+                if (fnmatch($glob, $relPath) || fnmatch($glob . '/*', $relPath)) return true;
+                foreach (explode('/', $relPath) as $seg) {
+                    if (strpos($glob, '/') === false && fnmatch($glob, $seg)) return true;
+                }
+                return false;
+            };
+
+            // Can anything under this folder match an "Incluir" pattern? Lets the walk skip whole folders.
+            $canDescend = function ($dirRel) use ($includes) {
+                if (!$includes) return true;
+                $dirSegs = explode('/', $dirRel);
+                foreach ($includes as $g) {
+                    if (strpos(rtrim($g, '/'), '/') === false && strpbrk($g, '*?[') !== false) return true; // name pattern: anywhere
+                    $gSegs = explode('/', rtrim($g, '/'));
+                    if (count($gSegs) === 1) {
+                        // A plain name ("src") may be a folder at any depth too.
+                        return true;
+                    }
+                    $ok = true;
+                    foreach ($dirSegs as $i => $seg) {
+                        if (!isset($gSegs[$i]) || $gSegs[$i] === '**') break;
+                        if (!fnmatch($gSegs[$i], $seg)) { $ok = false; break; }
+                    }
+                    if ($ok) return true;
+                }
+                return false;
+            };
+
+            $replacing = $action === 'files_replace';
+            $replacement = (string)($_POST['replacement'] ?? '');
+            // Replace only in the files the user saw in the results.
+            $onlyFiles = null;
+            if ($replacing) {
+                $onlyFiles = json_decode((string)($_POST['files'] ?? '[]'), true);
+                if (!is_array($onlyFiles) || !$onlyFiles) throw new Exception("Nenhum arquivo para substituir.");
+                $onlyFiles = array_flip(array_map('strval', $onlyFiles));
+            }
+
+            $maxFiles = 5000; $maxMatches = 2000; $maxSize = 2 * 1024 * 1024;
+            $results = []; $matchCount = 0; $scanned = 0; $truncated = false; $replacedFiles = 0; $replacedCount = 0;
+            $started = microtime(true);
+            $root = rtrim(str_replace('\\', '/', WORKSPACE_ROOT), '/');
+
+            $walk = function ($dir) use (&$walk, &$results, &$matchCount, &$scanned, &$truncated, &$replacedFiles, &$replacedCount,
+                                         $root, $includes, $excludes, $globMatch, $pattern, $maxFiles, $maxMatches, $maxSize,
+                                         $replacing, $replacement, $onlyFiles, $useRegex, $canDescend) {
+                $entries = @scandir($dir);
+                if ($entries === false) return;
+                foreach ($entries as $entry) {
+                    if ($truncated) return;
+                    if ($entry === '.' || $entry === '..') continue;
+                    $full = $dir . '/' . $entry;
+                    if (is_link($full)) continue;
+                    $rel = ltrim(substr($full, strlen($root)), '/');
+                    $skip = false;
+                    foreach ($excludes as $ex) { if ($globMatch($ex, $rel)) { $skip = true; break; } }
+                    if ($skip) continue;
+                    if (is_dir($full)) { if ($canDescend($rel)) $walk($full); continue; }
+                    if ($onlyFiles !== null && !isset($onlyFiles[$rel])) continue;
+                    if ($includes) {
+                        $ok = false;
+                        foreach ($includes as $in) { if ($globMatch($in, $rel)) { $ok = true; break; } }
+                        if (!$ok) continue;
+                    }
+                    if (++$scanned > $maxFiles) { $truncated = true; return; }
+                    $size = @filesize($full);
+                    if ($size === false || $size > $maxSize) continue;
+                    $content = @file_get_contents($full);
+                    if ($content === false || strpos(substr($content, 0, 8000), "\0") !== false) continue;
+                    if (!preg_match('//u', $content)) continue; // not UTF-8 text
+
+                    if ($replacing) {
+                        $count = 0;
+                        $rep = $useRegex ? $replacement : str_replace(['\\', '$'], ['\\\\', '\\$'], $replacement);
+                        $new = preg_replace($pattern, $rep, $content, -1, $count);
+                        if ($new !== null && $count > 0 && $new !== $content) {
+                            if (@file_put_contents($full, $new) !== false) { $replacedFiles++; $replacedCount += $count; }
+                        }
+                        continue;
+                    }
+
+                    $lines = preg_split('/\r\n|\n|\r/', $content);
+                    $hits = [];
+                    foreach ($lines as $i => $line) {
+                        if (!preg_match_all($pattern, $line, $m, PREG_OFFSET_CAPTURE)) continue;
+                        $ranges = [];
+                        foreach ($m[0] as $hit) {
+                            if ($hit[0] === '') continue;
+                            // Offsets in characters, so the client can highlight them.
+                            $ranges[] = [mb_strlen(substr($line, 0, $hit[1]), 'UTF-8'), mb_strlen($hit[0], 'UTF-8')];
+                        }
+                        if (!$ranges) continue;
+                        $text = $line;
+                        $shift = 0;
+                        if (mb_strlen($text, 'UTF-8') > 300) {
+                            $shift = max(0, $ranges[0][0] - 60);
+                            $text = mb_substr($text, $shift, 300, 'UTF-8');
+                        }
+                        $hits[] = ['line' => $i + 1, 'text' => $text, 'ranges' => array_map(function ($r) use ($shift) { return [$r[0] - $shift, $r[1]]; }, $ranges)];
+                        $matchCount += count($ranges);
+                        if ($matchCount >= $maxMatches) { $truncated = true; break; }
+                    }
+                    if ($hits) $results[] = ['path' => $rel, 'name' => $entry, 'matches' => $hits];
+                }
+            };
+            $walk($root);
+
+            if ($replacing) {
+                echo json_encode(['success' => true, 'files' => $replacedFiles, 'count' => $replacedCount]);
+            } else {
+                echo json_encode([
+                    'success' => true,
+                    'results' => $results,
+                    'match_count' => $matchCount,
+                    'file_count' => count($results),
+                    'truncated' => $truncated,
+                    'seconds' => round(microtime(true) - $started, 2),
+                ]);
+            }
+            break;
+
         default:
             throw new Exception("Ação desconhecida ou não suportada neste módulo: $action");
     }
