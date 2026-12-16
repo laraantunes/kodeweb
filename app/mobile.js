@@ -1,6 +1,7 @@
 // Phone layout: one panel at a time, switched by the bottom bar (replaces KodeWeb Lite).
 
-const mobileQuery = window.matchMedia('(max-width: 768px)');
+// Same as the CSS: portrait phones, and phones in landscape (wide but short)
+const mobileQuery = window.matchMedia('(max-width: 768px), (max-width: 1100px) and (max-height: 560px)');
 
 function isMobileLayout() {
     return mobileQuery.matches;

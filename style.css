@@ -1656,7 +1656,8 @@ body {
 /* ===== Phone layout (replaces KodeWeb Lite): one panel at a time + bottom bar ===== */
 .mobile-nav, .mobile-menu-btn { display: none; }
 
-@media (max-width: 768px) {
+/* Same breakpoint as Crayon: phones in portrait, and phones in landscape (wide but short) */
+@media (max-width: 768px), (max-width: 1100px) and (max-height: 560px) {
     body { height: 100dvh; }
     .top-header { padding: 0 8px; gap: 6px; }
     .app-title { font-size: 14px; }
@@ -1727,4 +1728,19 @@ body {
     #git-explorer-container > div[style*="display: flex; gap: 20px"] > div { border-right: none !important; padding-right: 0 !important; min-height: 260px; }
 
     #toast-container { left: 10px; right: 10px !important; bottom: calc(66px + env(safe-area-inset-bottom)) !important; }
+}
+
+/* Phone in landscape: little height, so a lower header and bar and modals that use the whole height */
+@media (max-width: 1100px) and (max-height: 560px) {
+    :root { --header-height: 40px; }
+    .mobile-nav { height: calc(40px + env(safe-area-inset-bottom)); }
+    .mobile-nav button { flex-direction: row; gap: 6px; font-size: 12px; }
+    .mobile-nav button span { font-size: 16px; }
+    .panel-toggles { max-height: calc(100dvh - var(--header-height) - 12px); overflow-y: auto; }
+    .modal-content { max-height: 94dvh; }
+    .git-diff-modal .modal-content { height: 96dvh; }
+    /* Wide enough for the Git explorer's two columns */
+    #git-explorer-container > div[style*="display: flex; gap: 20px"] { flex-direction: row; }
+    #git-explorer-container > div[style*="display: flex; gap: 20px"] > div { min-height: 0; }
+    #toast-container { bottom: calc(50px + env(safe-area-inset-bottom)) !important; }
 }
