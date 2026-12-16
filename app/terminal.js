@@ -628,6 +628,14 @@ function switchOptionsTab(tab) {
         if (themeSelect && window.EDITOR_THEME) {
             themeSelect.value = window.EDITOR_THEME;
         }
+        const p = editorPrefs();
+        document.getElementById('options-editor-font').value = p.font_family;
+        document.getElementById('options-editor-size').value = p.font_size;
+        document.getElementById('options-editor-tab').value = String(p.tab_size);
+        document.getElementById('options-editor-soft').value = p.soft_tabs ? '1' : '0';
+        document.getElementById('options-editor-wrap').checked = !!p.wrap;
+        document.getElementById('options-editor-invisibles').checked = !!p.show_invisibles;
+        document.getElementById('options-editor-editorconfig').checked = !!p.editorconfig;
     } else if (tab === 'plugins') {
         loadPluginsConfig();
     }
@@ -641,12 +649,24 @@ async function saveOptionsEditor(event) {
         const formData = new FormData();
         formData.append('action', 'save_editor_theme');
         formData.append('theme', theme);
+        const prefs = {
+            font_family: document.getElementById('options-editor-font').value,
+            font_size: Math.max(10, Math.min(28, parseInt(document.getElementById('options-editor-size').value, 10) || 14)),
+            tab_size: parseInt(document.getElementById('options-editor-tab').value, 10),
+            soft_tabs: document.getElementById('options-editor-soft').value === '1',
+            wrap: document.getElementById('options-editor-wrap').checked,
+            show_invisibles: document.getElementById('options-editor-invisibles').checked,
+            editorconfig: document.getElementById('options-editor-editorconfig').checked
+        };
+        Object.entries(prefs).forEach(([k, v]) => formData.append(k, typeof v === 'boolean' ? (v ? '1' : '0') : v));
         
         const response = await fetch(getApiUrl('save_editor_theme'), { method: 'POST', body: formData });
         
         const data = await response.json();
         if (data.success) {
             window.EDITOR_THEME = theme;
+            window.EDITOR_PREFS = prefs;
+            applyEditorPrefs();
             
             // Apply theme to active editor
             if (state.editor) {
@@ -658,7 +678,7 @@ async function saveOptionsEditor(event) {
                 state.dbExplorer.customQueryEditor.setTheme("ace/theme/" + theme);
             }
 
-            showToast("Tema do editor atualizado com sucesso.", "success");
+            showToast("Preferências do editor salvas.", "success");
         } else {
             showToast("Erro: " + (data.message || data.error), "error");
         }

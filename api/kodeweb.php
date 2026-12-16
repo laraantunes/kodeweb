@@ -163,7 +163,19 @@ try {
             }
             
             if (!isset($user_settings['editor'])) $user_settings['editor'] = [];
-            $user_settings['editor']['theme'] = $theme;
+            $user_settings['editor']['theme'] = preg_replace('/[^a-z0-9_]/', '', $theme);
+            // Editor preferences (sent by the Editor tab of Opções).
+            if (isset($_POST['font_size'])) {
+                $fonts = ["'Fira Code', monospace", "'JetBrains Mono', monospace", "Consolas, monospace", "'Courier New', monospace", "monospace"];
+                $font = $_POST['font_family'] ?? $fonts[0];
+                $user_settings['editor']['font_size'] = max(10, min(28, (int)$_POST['font_size']));
+                $user_settings['editor']['font_family'] = in_array($font, $fonts, true) ? $font : $fonts[0];
+                $user_settings['editor']['tab_size'] = in_array((int)($_POST['tab_size'] ?? 4), [2, 3, 4, 8], true) ? (int)$_POST['tab_size'] : 4;
+                $user_settings['editor']['soft_tabs'] = ($_POST['soft_tabs'] ?? '1') === '1';
+                $user_settings['editor']['wrap'] = ($_POST['wrap'] ?? '0') === '1';
+                $user_settings['editor']['editorconfig'] = ($_POST['editorconfig'] ?? '1') === '1';
+                $user_settings['editor']['show_invisibles'] = ($_POST['show_invisibles'] ?? '0') === '1';
+            }
             
             if (class_exists('Symfony\Component\Yaml\Yaml')) {
                 file_put_contents($user_settings_file, \Symfony\Component\Yaml\Yaml::dump($user_settings, 4, 2));

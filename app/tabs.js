@@ -80,7 +80,8 @@ async function openFile(path, name) {
             session: session,
             isImage: false,
             isDirty: isDirty,
-            mtime: data.mtime || null
+            mtime: data.mtime || null,
+            editorconfig: data.editorconfig || null
         };
         
         createTabUI(path, name);
@@ -281,6 +282,7 @@ function activateTab(path) {
             document.getElementById('editor').classList.remove('hidden');
 
             // Swap Ace session
+            applySessionPrefs(tabInfo);
             state.editor.setSession(tabInfo.session);
             state.editor.resize();
             state.editor.focus();
@@ -401,6 +403,7 @@ async function saveActiveFile(force = false) {
     
     const tab = state.openTabs[state.activeTabPath];
     if (!tab || !tab.session) return;
+    if (!tab.isNew && !tab.isLocal) applyEditorconfigOnSave(tab);
     const content = state.editor.getValue();
     
     if (tab.isNew) {
@@ -688,6 +691,7 @@ async function reloadTabFromDisk(path) {
         tab.session.setValue(data.content);
         tab.session.getUndoManager().markClean();
         tab.mtime = data.mtime || null;
+        if (data.editorconfig) tab.editorconfig = data.editorconfig;
         tab.isDirty = false;
         localStorage.removeItem('kodeweb_dirty_' + path);
         updateTabUI(path);

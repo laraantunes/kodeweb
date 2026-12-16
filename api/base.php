@@ -252,3 +252,85 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo json_encode(['success' => false, 'message' => 'Sessão expirada ou requisição inválida. Recarregue a página.']);
     exit;
 }
+
+/**
+ * Settings from .editorconfig files that apply to a workspace file: walks from the
+ * file's folder up to the workspace root (or a file with root = true). Only the keys
+ * the editor uses are returned.
+ */
+function kodeweb_editorconfig($absFile) {
+    $root = rtrim(str_replace('\\', '/', WORKSPACE_ROOT), '/');
+    $file = str_replace('\\', '/', $absFile);
+    $dir = dirname($file);
+    $layers = [];
+    for ($i = 0; $i < 30; $i++) {
+        $cfg = $dir . '/.editorconfig';
+        if (is_file($cfg) && filesize($cfg) < 65536) {
+            $layers[] = [$dir, file_get_contents($cfg)];
+            if (preg_match('/^\s*root\s*=\s*true\s*$/mi', $layers[count($layers) - 1][1])) break;
+        }
+        if ($dir === $root || strlen($dir) <= strlen($root)) break;
+        $parent = dirname($dir);
+        if ($parent === $dir) break;
+        $dir = $parent;
+    }
+    $wanted = ['indent_style', 'indent_size', 'tab_width', 'trim_trailing_whitespace', 'insert_final_newline', 'end_of_line'];
+    $result = [];
+    // Closest file wins, so apply from the top down.
+    foreach (array_reverse($layers) as [$base, $text]) {
+        $rel = ltrim(substr($file, strlen($base)), '/');
+        $section = null;
+        foreach (preg_split('/\r\n|\n|\r/', $text) as $line) {
+            $line = trim($line);
+            if ($line === '' || $line[0] === '#' || $line[0] === ';') continue;
+            if ($line[0] === '[' && substr($line, -1) === ']') {
+                $section = substr($line, 1, -1);
+                continue;
+            }
+            if ($section === null || strpos($line, '=') === false) continue;
+            if (!kodeweb_editorconfig_glob($section, $rel)) continue;
+            [$k, $v] = array_map('trim', explode('=', $line, 2));
+            $k = strtolower($k);
+            if (in_array($k, $wanted, true)) $result[$k] = strtolower($v);
+        }
+    }
+    return $result;
+}
+
+/** EditorConfig glob: no "/" matches the name at any depth; {a,b}, *, ** and ? supported. */
+function kodeweb_editorconfig_glob($glob, $rel) {
+    if (strpos($glob, '/') === false) {
+        $glob = '**/' . $glob;
+    } else {
+        $glob = ltrim($glob, '/');
+    }
+    $re = '';
+    $len = strlen($glob);
+    for ($i = 0; $i < $len; $i++) {
+        $c = $glob[$i];
+        if ($c === '*') {
+            if (($glob[$i + 1] ?? '') === '*') {
+                $i++;
+                if (($glob[$i + 1] ?? '') === '/') { $i++; $re .= '(?:.*/)?'; } else { $re .= '.*'; }
+            } else {
+                $re .= '[^/]*';
+            }
+        } elseif ($c === '?') {
+            $re .= '[^/]';
+        } elseif ($c === '{') {
+            $end = strpos($glob, '}', $i);
+            if ($end === false) { $re .= '\\{'; continue; }
+            $alts = explode(',', substr($glob, $i + 1, $end - $i - 1));
+            $re .= '(?:' . implode('|', array_map(function ($a) { return str_replace(['\\*', '\\?'], ['[^/]*', '[^/]'], preg_quote($a, '#')); }, $alts)) . ')';
+            $i = $end;
+        } elseif ($c === '[') {
+            $end = strpos($glob, ']', $i);
+            if ($end === false) { $re .= '\\['; continue; }
+            $re .= '[' . str_replace('!', '^', substr($glob, $i + 1, $end - $i - 1)) . ']';
+            $i = $end;
+        } else {
+            $re .= preg_quote($c, '#');
+        }
+    }
+    return (bool)preg_match('#^' . $re . '$#i', $rel);
+}

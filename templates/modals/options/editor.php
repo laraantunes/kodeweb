@@ -47,8 +47,45 @@
                         </optgroup>
                     </select>
                 </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 12px;">
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label" for="options-editor-font">Fonte</label>
+                        <select class="form-input" id="options-editor-font">
+                            <option value="'Fira Code', monospace">Fira Code</option>
+                            <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+                            <option value="Consolas, monospace">Consolas</option>
+                            <option value="'Courier New', monospace">Courier New</option>
+                            <option value="monospace">Monoespaçada do sistema</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label" for="options-editor-size">Tamanho da fonte</label>
+                        <input class="form-input" type="number" id="options-editor-size" min="10" max="28" step="1">
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label" for="options-editor-tab">Tabulação</label>
+                        <select class="form-input" id="options-editor-tab">
+                            <option value="2">2 espaços</option>
+                            <option value="3">3 espaços</option>
+                            <option value="4">4 espaços</option>
+                            <option value="8">8 espaços</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label" for="options-editor-soft">Ao apertar Tab</label>
+                        <select class="form-input" id="options-editor-soft">
+                            <option value="1">Inserir espaços</option>
+                            <option value="0">Inserir tabulação</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 14px; font-size: 13px;">
+                    <label style="display: flex; gap: 8px; align-items: center; cursor: pointer;"><input type="checkbox" id="options-editor-wrap"> Quebrar linhas longas</label>
+                    <label style="display: flex; gap: 8px; align-items: center; cursor: pointer;"><input type="checkbox" id="options-editor-invisibles"> Mostrar espaços e tabulações</label>
+                    <label style="display: flex; gap: 8px; align-items: center; cursor: pointer;"><input type="checkbox" id="options-editor-editorconfig"> <span>Respeitar o <code>.editorconfig</code> do projeto (recuo, espaços no fim da linha, linha final)</span></label>
+                </div>
                 <div class="form-actions" style="margin-top: 15px;">
-                    <button type="submit" class="btn btn-primary">Salvar Tema</button>
+                    <button type="submit" class="btn btn-primary">Salvar</button>
                 </div>
             </form>
         </div>

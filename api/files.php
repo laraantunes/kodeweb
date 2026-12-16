@@ -59,7 +59,7 @@ try {
             
             clearstatcache(true, $absPath);
             $content = file_get_contents($absPath);
-            echo json_encode(['success' => true, 'content' => $content, 'mtime' => filemtime($absPath)]);
+            echo json_encode(['success' => true, 'content' => $content, 'mtime' => filemtime($absPath), 'editorconfig' => kodeweb_editorconfig($absPath)]);
             break;
 
         case 'file_serve':
