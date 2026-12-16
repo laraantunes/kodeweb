@@ -122,6 +122,7 @@ async function loadGitStatus(repoPath) {
         const data = await res.json();
         
         if (data.success) {
+            loadGitBranches(repoPath);
             branchEl.style.display = 'inline-block';
             syncStatusEl.style.display = 'inline-block';
             branchEl.textContent = data.branch;
@@ -172,7 +173,7 @@ async function loadGitStatus(repoPath) {
                     btnDiff.innerHTML = '👁️';
                     btnDiff.title = 'View diff';
                     btnDiff.style.marginLeft = '5px';
-                    btnDiff.onclick = () => openGitDiff(repoPath, f.file);
+                    btnDiff.onclick = () => openGitSideBySide(repoPath, f.file, false);
                     
                     actions.appendChild(btnAdd);
                     actions.appendChild(btnRev);
@@ -209,7 +210,7 @@ async function loadGitStatus(repoPath) {
                     btnDiff.innerHTML = '👁️';
                     btnDiff.title = 'View diff';
                     btnDiff.style.marginLeft = '5px';
-                    btnDiff.onclick = () => openGitDiff(repoPath, f.file);
+                    btnDiff.onclick = () => openGitSideBySide(repoPath, f.file, true);
                     
                     const actions = document.createElement('div');
                     actions.appendChild(btnRem);

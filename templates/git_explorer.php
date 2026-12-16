@@ -16,6 +16,13 @@
         </select>
         <span id="git-current-branch" style="display: none; margin-left: 10px; padding: 3px 8px; background: var(--bg-hover); border-radius: 4px; font-size: 12px; color: var(--accent-primary);"></span>
         <span id="git-sync-status" style="display: none; margin-left: 5px; font-size: 12px; color: var(--text-muted);"></span>
+        <div id="git-branch-bar" class="git-branch-bar" style="display: none;">
+            <label style="font-size: 12px; color: var(--text-muted);" for="git-branch-select">Branch</label>
+            <select id="git-branch-select" class="form-input" style="max-width: 260px; padding: 4px 8px; font-size: 12px;"></select>
+            <button class="btn btn-sm" id="git-new-branch-btn" title="Criar uma branch a partir da atual e trocar para ela">＋ Nova branch</button>
+            <button class="btn btn-sm" id="git-stash-btn" title="Guardar alterações sem commitar (stash)">📦 Stash ▾</button>
+            <button class="btn btn-sm" id="git-undo-commit-btn" title="Desfaz o último commit e mantém as alterações no stage">↶ Desfazer último commit</button>
+        </div>
     </div>
 
     <div style="display: flex; gap: 20px; height: calc(100% - 150px); min-height: 400px;">

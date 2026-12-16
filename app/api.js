@@ -60,7 +60,7 @@ function getApiUrl(action) {
     const terminal = ['terminal_cmd'];
     const ssh = ['ssh_connections_list', 'ssh_connection_save', 'ssh_connection_delete', 'ssh_test_connection', 'ssh_terminal_cmd'];
     const user = ['update_user'];
-    const git = ['git_repos', 'git_status', 'git_diff', 'git_action'];
+    const git = ['git_repos', 'git_status', 'git_diff', 'git_action', 'git_branches', 'git_blame', 'git_file_versions'];
     const kodeweb = ['status', 'update_kodeweb', 'update_env', 'get_plugins', 'save_plugins', 'save_editor_theme'];
 
     if (files.includes(action)) return 'api/files.php';

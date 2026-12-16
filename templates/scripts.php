@@ -12,6 +12,7 @@
 <script src="<?= kw_asset('app/db_tools.js') ?>"></script>
 <script src="<?= kw_asset('app/ftp.js') ?>"></script>
 <script src="<?= kw_asset('app/git.js') ?>"></script>
+<script src="<?= kw_asset('app/git_extra.js') ?>"></script>
 <script src="<?= kw_asset('app/upload.js') ?>"></script>
 <script src="<?= kw_asset('app/storage.js') ?>"></script>
 <script src="<?= kw_asset('app/markdown.js') ?>"></script>

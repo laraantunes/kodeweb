@@ -284,6 +284,7 @@ function activateTab(path) {
             // Swap Ace session
             applySessionPrefs(tabInfo);
             state.editor.setSession(tabInfo.session);
+            state.editor.setReadOnly(!!tabInfo.readOnly);
             state.editor.resize();
             state.editor.focus();
         }
@@ -764,6 +765,7 @@ function openTabContextMenu(e, path) {
     if (tab && !tab.isSpecial && !tab.isLocal && !tab.isNew) {
         items.push({ sep: true });
         items.push({ label: 'Copiar caminho', run: () => navigator.clipboard.writeText(path).then(() => showToast('Caminho copiado.', 'success')) });
+        if (!path.startsWith('ftp://')) items.push({ label: 'Blame (Git): quem alterou cada linha', run: () => openGitBlame(path) });
     }
     menu.innerHTML = '';
     items.forEach(it => {
