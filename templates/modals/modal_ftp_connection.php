@@ -23,6 +23,14 @@
                     <input type="text" class="form-input" id="ftp-conn-name" placeholder="ex: Servidor de Produção" required>
                 </div>
 
+                <div class="form-group">
+                    <label class="form-label" for="ftp-protocol">Protocolo</label>
+                    <select class="form-input" id="ftp-protocol" onchange="document.getElementById('ftp-port').placeholder = this.value === 'sftp' ? '22' : '21'">
+                        <option value="ftp">FTP</option>
+                        <option value="sftp">SFTP (pelo SSH)</option>
+                    </select>
+                </div>
+
                 <div style="display:flex; gap:10px;">
                     <div class="form-group" style="flex:3;">
                         <label class="form-label" for="ftp-host">IP / Host</label>
@@ -42,7 +50,7 @@
 
                 <div class="form-group">
                     <label class="form-label" for="ftp-password">Senha (Criptografada no Servidor)</label>
-                    <input type="password" class="form-input" id="ftp-password" placeholder="Sua senha FTP">
+                    <input type="password" class="form-input" id="ftp-password" placeholder="Sua senha">
                 </div>
 
                 <div class="form-actions" style="margin-top: 15px;">

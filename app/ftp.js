@@ -42,6 +42,7 @@ function switchFtpModalTab(tabId, reset = false) {
         if (reset) {
             document.getElementById("form-ftp-connection").reset();
             document.getElementById("ftp-conn-id").value = "";
+            document.getElementById("ftp-port").placeholder = "21";
         }
     }
 }
@@ -75,7 +76,7 @@ async function loadFtpConnections() {
             const infoDiv = document.createElement("div");
             infoDiv.innerHTML = `
                 <div style="font-weight: 500; font-size: 13px;">${escapeHTML(conn.name)}</div>
-                <div class="db-conn-meta">${escapeHTML(conn.username)}@${escapeHTML(conn.host)}:${conn.port || 21}</div>
+                <div class="db-conn-meta">${conn.protocol === 'sftp' ? 'sftp://' : ''}${escapeHTML(conn.username)}@${escapeHTML(conn.host)}:${escapeHTML(String(conn.port || (conn.protocol === 'sftp' ? 22 : 21)))}</div>
             `;
             li.appendChild(infoDiv);
             
@@ -96,7 +97,9 @@ async function loadFtpConnections() {
                 document.getElementById("ftp-conn-id").value = conn.id;
                 document.getElementById("ftp-conn-name").value = conn.name;
                 document.getElementById("ftp-host").value = conn.host;
-                document.getElementById("ftp-port").value = conn.port || "21";
+                document.getElementById("ftp-protocol").value = conn.protocol === 'sftp' ? 'sftp' : 'ftp';
+                document.getElementById("ftp-port").placeholder = conn.protocol === 'sftp' ? '22' : '21';
+                document.getElementById("ftp-port").value = conn.port || "";
                 document.getElementById("ftp-username").value = conn.username;
                 document.getElementById("ftp-password").value = conn.has_password ? "********" : "";
             });
@@ -127,6 +130,7 @@ async function saveFtpConnection() {
     const formData = new FormData();
     formData.append("action", "ftp_connection_save");
     formData.append("id", id);
+    formData.append("protocol", document.getElementById("ftp-protocol").value);
     formData.append("name", name);
     formData.append("host", host);
     formData.append("port", port);
@@ -165,6 +169,8 @@ async function testFtpConnection() {
     
     const formData = new FormData();
     formData.append("action", "ftp_test");
+    formData.append("protocol", document.getElementById("ftp-protocol").value);
+    formData.append("id", document.getElementById("ftp-conn-id").value);
     formData.append("host", host);
     formData.append("port", port);
     formData.append("username", username);
@@ -174,7 +180,7 @@ async function testFtpConnection() {
         const res = await fetch(getApiUrl(formData.get('action')), { method: 'POST', body: formData });
         const data = await res.json();
         if (data.success) {
-            showToast("Conexão FTP estabelecida com sucesso!", "success");
+            showToast("Conexão estabelecida com sucesso!", "success");
         } else {
             showToast(data.message, "error");
         }
