@@ -146,6 +146,10 @@ function createTabUI(path, name) {
     tab.appendChild(closeBtn);
     
     tab.addEventListener('click', () => activateTab(tab.dataset.path));
+    tab.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        openTabContextMenu(e, tab.dataset.path);
+    });
     
     tab.addEventListener('mousedown', (e) => {
         if (e.button === 1) { // Middle click
@@ -349,6 +353,14 @@ function closeTab(path) {
 }
 
 function proceedCloseTab(path) {
+    // Remember workspace files so Ctrl+Shift+T / Alt+Shift+T can reopen them.
+    const closing = state.openTabs[path];
+    if (closing && !closing.isSpecial && !closing.isLocal && !closing.isNew) {
+        if (!state.closedTabs) state.closedTabs = [];
+        state.closedTabs = state.closedTabs.filter(t => t.path !== path);
+        state.closedTabs.push({ path: closing.path, name: closing.name });
+        if (state.closedTabs.length > 20) state.closedTabs.shift();
+    }
     // Remove from UI
     const tabElement = document.querySelector(`.tab[data-path="${CSS.escape(path)}"]`);
     if (tabElement) tabElement.remove();
@@ -693,3 +705,87 @@ window.addEventListener('beforeunload', (e) => {
         e.returnValue = '';
     }
 });
+
+// --- Tab context menu: close others / to the right / all, reopen closed ---
+
+function orderedTabPaths() {
+    return Array.from(document.querySelectorAll('#tabs-container .tab')).map(t => t.dataset.path);
+}
+
+// Closes several tabs; asks once when some of them have unsaved changes.
+function closeTabsBatch(paths) {
+    paths = paths.filter(p => state.openTabs[p]);
+    if (!paths.length) return;
+    const dirty = paths.filter(p => state.openTabs[p].isDirty);
+    const run = () => paths.forEach(p => proceedCloseTab(p));
+    if (dirty.length) {
+        const names = dirty.map(p => state.openTabs[p].name).join(', ');
+        showConfirm(`${dirty.length === 1 ? 'Este arquivo tem' : 'Estes arquivos têm'} alterações não salvas: ${names}. Deseja realmente fechar?`, run);
+    } else {
+        run();
+    }
+}
+
+function reopenClosedTab() {
+    if (!state.closedTabs || !state.closedTabs.length) {
+        showToast('Nenhuma aba fechada para reabrir.', 'info');
+        return;
+    }
+    const last = state.closedTabs.pop();
+    openFile(last.path, last.name);
+}
+
+function openTabContextMenu(e, path) {
+    let menu = document.getElementById('tab-context-menu');
+    if (!menu) {
+        menu = document.createElement('div');
+        menu.id = 'tab-context-menu';
+        menu.className = 'tree-context-menu';
+        document.body.appendChild(menu);
+        document.addEventListener('click', () => menu.classList.remove('active'));
+        window.addEventListener('blur', () => menu.classList.remove('active'));
+    }
+    const order = orderedTabPaths();
+    const idx = order.indexOf(path);
+    const tab = state.openTabs[path];
+    const items = [
+        { label: 'Fechar', run: () => closeTab(path) },
+        { label: 'Fechar outras', run: () => closeTabsBatch(order.filter(p => p !== path)), disabled: order.length < 2 },
+        { label: 'Fechar à direita', run: () => closeTabsBatch(order.slice(idx + 1)), disabled: idx === order.length - 1 },
+        { label: 'Fechar salvas', run: () => closeTabsBatch(order.filter(p => !state.openTabs[p].isDirty)) },
+        { label: 'Fechar todas', run: () => closeTabsBatch(order) },
+        { sep: true },
+        { label: 'Reabrir aba fechada', hint: 'Alt+Shift+T', run: reopenClosedTab, disabled: !(state.closedTabs && state.closedTabs.length) },
+    ];
+    if (tab && !tab.isSpecial && !tab.isLocal && !tab.isNew) {
+        items.push({ sep: true });
+        items.push({ label: 'Copiar caminho', run: () => navigator.clipboard.writeText(path).then(() => showToast('Caminho copiado.', 'success')) });
+    }
+    menu.innerHTML = '';
+    items.forEach(it => {
+        if (it.sep) {
+            const hr = document.createElement('div');
+            hr.style.cssText = 'height:1px;background:var(--border-color);margin:4px 0;';
+            menu.appendChild(hr);
+            return;
+        }
+        const el = document.createElement('div');
+        el.className = 'tree-context-menu-item';
+        el.style.justifyContent = 'space-between';
+        el.innerHTML = `<span>${escapeHTML(it.label)}</span>` + (it.hint ? `<span style="color:var(--text-muted);font-size:11px;">${escapeHTML(it.hint)}</span>` : '');
+        if (it.disabled) {
+            el.style.opacity = '0.45';
+            el.style.pointerEvents = 'none';
+        }
+        el.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            menu.classList.remove('active');
+            it.run();
+        });
+        menu.appendChild(el);
+    });
+    menu.classList.add('active');
+    const w = menu.offsetWidth || 200, h = menu.offsetHeight || 220;
+    menu.style.left = Math.min(e.clientX, window.innerWidth - w - 8) + 'px';
+    menu.style.top = Math.min(e.clientY, window.innerHeight - h - 8) + 'px';
+}

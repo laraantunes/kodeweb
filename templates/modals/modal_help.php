@@ -11,6 +11,7 @@
             <table class="help-shortcuts-table">
                 <tr><td><kbd>Ctrl + P</kbd></td><td>Pesquisa rápida de arquivos (Go to File)</td></tr>
                 <tr><td><kbd>Ctrl + Shift + F</kbd></td><td>Buscar e substituir no conteúdo dos arquivos</td></tr>
+                <tr><td><kbd>Alt + Shift + T</kbd></td><td>Reabrir a última aba fechada (Ctrl + Shift + T no app instalado). Botão direito na aba: fechar outras, à direita, todas</td></tr>
                 <tr><td><kbd>Ctrl + S</kbd></td><td>Salvar arquivo atual</td></tr>
                 <tr><td><kbd>Alt + W</kbd></td><td>Fechar aba atual</td></tr>
                 <tr><td><kbd>Alt + ,</kbd> e <kbd>Alt + .</kbd></td><td>Navegar entre abas (Anterior / Próxima)</td></tr>

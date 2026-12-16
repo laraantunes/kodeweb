@@ -64,6 +64,15 @@ function initAceEditor() {
 
     // Add Global Search Command
     state.editor.commands.addCommand({
+        name: 'reopenClosedTab',
+        // Chrome keeps Ctrl+Shift+T for itself (it only reaches the page in the installed app).
+        bindKey: { win: 'Ctrl-Shift-T|Alt-Shift-T', mac: 'Command-Shift-T|Option-Shift-T' },
+        exec: function(editor) {
+            reopenClosedTab();
+        }
+    });
+
+    state.editor.commands.addCommand({
         name: 'contentSearch',
         bindKey: { win: 'Ctrl-Shift-F', mac: 'Command-Shift-F' },
         exec: function(editor) {

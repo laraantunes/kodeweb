@@ -197,6 +197,12 @@ function initEventListeners() {
             }
         }
         
+        if (e.shiftKey && (e.ctrlKey || e.metaKey || e.altKey) && e.key.toLowerCase() === 't') {
+            e.preventDefault();
+            reopenClosedTab();
+            return;
+        }
+
         if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
             e.preventDefault();
             openContentSearch();
