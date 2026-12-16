@@ -8,6 +8,7 @@
         </p>
         <div class="form-actions" style="flex-wrap: wrap;">
             <button type="button" class="btn" onclick="closeModal('modal-save-conflict')">Cancelar</button>
+            <button type="button" class="btn" id="save-conflict-compare-btn">Comparar</button>
             <button type="button" class="btn" id="save-conflict-reload-btn">Recarregar do disco</button>
             <button type="button" class="btn btn-danger" id="save-conflict-force-btn">Salvar mesmo assim</button>
         </div>

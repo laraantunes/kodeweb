@@ -633,11 +633,34 @@ function openSaveConflict(tab) {
         activateTab(tab.path);
         saveActiveFile(true);
     };
+    document.getElementById('save-conflict-compare-btn').onclick = async () => {
+        closeModal('modal-save-conflict');
+        await compareTabWithDisk(tab.path);
+    };
     document.getElementById('save-conflict-reload-btn').onclick = async () => {
         closeModal('modal-save-conflict');
         await reloadTabFromDisk(tab.path);
     };
     document.getElementById('modal-save-conflict').classList.add('active');
+}
+
+// Opens a diff tab: file on disk (-) against what is in the editor (+).
+async function compareTabWithDisk(path) {
+    const tab = state.openTabs[path];
+    if (!tab) return;
+    const formData = new FormData();
+    formData.append('action', 'file_read');
+    formData.append('path', path);
+    try {
+        const response = await fetch(getApiUrl('file_read'), { method: 'POST', body: formData });
+        const data = await response.json();
+        if (!data.success) throw new Error(data.message);
+        const diff = unifiedLineDiff(data.content, tab.session.getValue(), `${tab.name} (no disco)`, `${tab.name} (no editor)`);
+        openDiffTab(`[Comparar] ${tab.name}`, diff || '(O conteúdo do disco e do editor é igual.)');
+        showToast('Linhas com - estão no disco; com + estão no editor. Volte à aba do arquivo para salvar ou recarregar.', 'info');
+    } catch (err) {
+        showToast('Erro ao comparar: ' + err.message, 'error');
+    }
 }
 
 async function reloadTabFromDisk(path) {

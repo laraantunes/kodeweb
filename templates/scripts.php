@@ -6,6 +6,7 @@
 <script src="<?= kw_asset('app/init_status.js') ?>"></script>
 <script src="<?= kw_asset('app/files.js') ?>"></script>
 <script src="<?= kw_asset('app/tabs.js') ?>"></script>
+<script src="<?= kw_asset('app/diff.js') ?>"></script>
 <script src="<?= kw_asset('app/terminal.js') ?>"></script>
 <script src="<?= kw_asset('app/database.js') ?>"></script>
 <script src="<?= kw_asset('app/ftp.js') ?>"></script>
