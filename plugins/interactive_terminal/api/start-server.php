@@ -39,14 +39,38 @@ $is_win = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
 
 // Força o uso do php CLI puro na hospedagem em vez do php-fpm/lsphp web
 $php_bin = 'php';
-if (defined('PHP_BINARY') && strpos(strtolower(PHP_BINARY), 'lsphp') === false && strpos(strtolower(PHP_BINARY), 'php-fpm') === false) {
+if (defined('PHP_BINARY') && PHP_BINARY !== '' && strpos(strtolower(PHP_BINARY), 'lsphp') === false && strpos(strtolower(PHP_BINARY), 'php-fpm') === false) {
     $php_bin = PHP_BINARY;
 }
 
+// FrankenPHP (KodeWeb Desktop): PHP_BINARY is frankenphp itself. Use the php CLI shipped
+// next to it (Windows zip), otherwise frankenphp's own "php-cli" command (Linux/macOS).
+$php_args = [];
+if (stripos(basename($php_bin), 'frankenphp') === 0) {
+    $sibling = dirname($php_bin) . DIRECTORY_SEPARATOR . ($is_win ? 'php.exe' : 'php');
+    if (is_file($sibling)) {
+        $php_bin = $sibling;
+    } else {
+        $php_args[] = 'php-cli';
+    }
+}
+$php_args[] = $serverScript;
+
+// The desktop app stops the server when it quits, by this pid.
+$pidFile = kw_data_dir() . DIRECTORY_SEPARATOR . 'terminal_server.pid';
+
 if ($is_win) {
-    // Escapar do Job Object do Apache usando PowerShell Start-Process
-    $psCommand = "Start-Process -FilePath '" . $php_bin . "' -ArgumentList '-f', '" . $serverScript . "' -WindowStyle Hidden";
-    pclose(popen('powershell.exe -WindowStyle Hidden -Command "' . $psCommand . '"', 'r'));
+    // Escapar do Job Object do Apache usando PowerShell Start-Process.
+    // Encoded command: paths may have spaces or quotes ("KodeWeb IDE" install folder).
+    $psQuote = function ($v) { return "'" . str_replace("'", "''", $v) . "'"; };
+    $psArgs = implode(',', array_map(function ($a) use ($psQuote) { return $psQuote('"' . $a . '"'); }, $php_args));
+    $psCommand = '$p = Start-Process -FilePath ' . $psQuote($php_bin) . ' -ArgumentList ' . $psArgs . ' -WindowStyle Hidden -PassThru; $p.Id';
+    $utf16 = function_exists('mb_convert_encoding') ? mb_convert_encoding($psCommand, 'UTF-16LE', 'UTF-8') : iconv('UTF-8', 'UTF-16LE', $psCommand);
+    $encoded = base64_encode($utf16);
+    $pid = trim((string)shell_exec('powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' . $encoded));
+    if (ctype_digit($pid)) {
+        @file_put_contents($pidFile, $pid);
+    }
 } else {
     // Check if shell_exec is available
     $disabled = explode(',', ini_get('disable_functions'));
@@ -66,16 +90,30 @@ if ($is_win) {
         exit;
     }
     
-    $cmd = 'nohup ' . escapeshellarg($php_bin) . ' ' . escapeshellarg($serverScript) . ' > ' . escapeshellarg($logFile) . ' 2>&1 & echo $!';
+    $cmd = 'nohup ' . escapeshellarg($php_bin) . ' ' . implode(' ', array_map('escapeshellarg', $php_args)) . ' > ' . escapeshellarg($logFile) . ' 2>&1 & echo $!';
     $pid = shell_exec($cmd);
     
     if (empty(trim($pid))) {
         echo json_encode(['success' => false, 'message' => 'shell_exec rodou mas não conseguiu iniciar o processo em background. Verifique se nohup está disponível.']);
         exit;
     }
+    @file_put_contents($pidFile, trim($pid));
 }
 
-// Give it a moment to start
-usleep(500000); // 0.5s
+// Wait for the port to open (up to ~5s) instead of reporting success blindly.
+$started = false;
+for ($i = 0; $i < 20; $i++) {
+    usleep(250000);
+    $probe = @fsockopen($host, $port, $errno, $errstr, 1);
+    if (is_resource($probe)) {
+        fclose($probe);
+        $started = true;
+        break;
+    }
+}
+if (!$started) {
+    echo json_encode(['success' => false, 'message' => 'O servidor do terminal não iniciou na porta ' . $port . ($is_win ? '.' : '. Veja data/terminal_server.log.')]);
+    exit;
+}
 
 echo json_encode(['success' => true, 'message' => 'Servidor iniciado.', 'ticket' => kodeweb_ws_ticket()]);
