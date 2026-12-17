@@ -1,0 +1,9 @@
+name: Erros ao salvar
+icon: "🩺"
+description: "Roda php -l ao salvar um arquivo .php e marca a linha com erro de sintaxe no editor, antes de o site quebrar. Também pode bloquear ou pedir confirmação para salvar."
+version: 1.0.0
+creator: Laralabs
+requires:
+  - php-cli
+js:
+  - js/php_lint.js

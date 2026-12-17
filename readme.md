@@ -32,6 +32,14 @@
 *   **Funciona no Celular**: Em telas pequenas a IDE ganha uma barra inferior (Arquivos, Editor, Terminal, Git e Banco) e um menu com os outros painéis. Instalada como app no Android, recebe arquivos e textos pelo **Compartilhar**.
 *   **Integração com o KodeWeb Explorer**: Com o [KodeWeb Explorer](https://github.com/laraantunes/kodewebexplorer) instalado na mesma hospedagem, **Abrir na IDE** no Explorer abre o arquivo direto aqui.
 *   **Busca Global Avançada**: Encontre qualquer termo ou expressão dentro do seu projeto inteiro através do atalho rápido de busca em arquivos.
+*   **Paleta de Comandos (`Ctrl+Shift+P`)**: Os comandos da IDE e dos plugins, com busca aproximada. Também digitando `>` no `Ctrl+P`.
+*   **Plugins**: Ligue e desligue em **Opções › Plugins**; os que têm opções mostram **⚙️ Configurar**. Os plugins com aba aparecem no menu **🧩 Plugins** da barra superior. Vêm com a IDE:
+    *   **📜 Logs ao vivo**: acompanha o `laravel.log` dos projetos do workspace, o error log do PHP e do Apache e o do KodeWeb, com filtro por nível, stack trace recolhido e clique em `arquivo:linha` para abrir no editor.
+    *   **🩺 Erros ao salvar**: roda `php -l` ao salvar um `.php` e marca a linha com erro; pode perguntar, salvar e marcar ou não salvar.
+    *   **🛠️ Artisan e rotas**: botões para os comandos do dia a dia (configuráveis), campo para qualquer comando e a lista de rotas com busca; clicar numa rota abre o controller no método.
+    *   **✨ Formatar documento** (`Shift+Alt+F`): Prettier para JS, TS, CSS, HTML, JSON, Markdown e YAML (usa o `.prettierrc` do projeto) e o Pint ou php-cs-fixer do projeto para PHP; opcionalmente ao salvar.
+    *   **🚀 Enviar alterados**: perfis com pasta do workspace, conexão FTP/SFTP e pasta no servidor; lista o que mudou desde o último envio ou desde um commit, para conferir e enviar.
+    *   **💻 Terminal Interativo** e **🐘 PHP Info**.
 *   **Criptografia AES-256-CBC**: Todas as senhas (bancos, FTP, SSH, Login) são salvas em sua máquina host de forma blindada, protegidas via chaves dinâmicas na pasta de conexões.
 
 ---
@@ -98,6 +106,8 @@ Basta abrir o menu `Opções` -> `Sobre` na interface e clicar em **Buscar Atual
 *   **Fechar aba**: `Alt + W` / `Option + W`.
 *   **Abrir arquivo rápido**: `Ctrl + P` / `Cmd + P`.
 *   **Buscar no conteúdo dos arquivos**: `Ctrl + Shift + F`.
+*   **Paleta de comandos**: `Ctrl + Shift + P` / `Cmd + Shift + P`.
+*   **Formatar documento** (plugin): `Shift + Alt + F`.
 *   **Reabrir a última aba fechada**: `Alt + Shift + T`.
 *   **Rodar SQL**: `Ctrl + Enter` (dentro da tela de Consulta Customizada do DB Explorer).
 *   **Alternar painel lateral**: `Ctrl + B` ou arraste a barra de expansão.
@@ -108,3 +118,29 @@ Basta abrir o menu `Opções` -> `Sobre` na interface e clicar em **Buscar Atual
 A IDE é responsiva: abra no navegador do celular e, no Chrome, use **Instalar app** para ter o ícone na tela inicial e receber arquivos pelo Compartilhar do Android.
 
 O [KodeWeb Lite](https://github.com/laraantunes/kodeweblite), que era a versão para celular, foi aposentado. Se você usava o Lite, a última versão dele copia as conexões salvas (banco, FTP e SSH) para a IDE instalada ao lado.
+
+## 🧩 Criando um plugin
+
+Um plugin é uma pasta em `plugins/` com um `plugin.yaml`:
+
+```yaml
+name: Meu plugin
+icon: "🧩"
+description: "O que ele faz."
+version: 1.0.0
+requires: [php-cli]   # exec, php-cli, composer, node, npm, git, ext-<extensão>: a tela de Plugins avisa o que falta
+notes: "Observação mostrada na tela de Plugins."
+js: [js/meu.js]
+css: [css/meu.css]
+```
+
+O JS usa o objeto `KodeWeb`, que a IDE mantém estável:
+
+*   `KodeWeb.addTab(id, { title, render(container), onShow, onHide })` e `KodeWeb.openTab(id)`: aba própria no editor.
+*   `KodeWeb.addButton('header' | 'terminal' | 'about', { icon, label, onClick })`: item no menu 🧩 Plugins, botão na barra do terminal ou em Opções › Sobre.
+*   `KodeWeb.addCommand({ id, title, key: { win: 'Shift-Alt-F', mac: 'Shift-Option-F' }, run })`: comando na paleta, com atalho opcional.
+*   `KodeWeb.addFileMenu({ label, icon, when(path, isDir), run(path, isDir) })`: item no menu de contexto da árvore.
+*   `KodeWeb.on('beforeSave' | 'saved' | 'open' | 'tab', fn)`: no `beforeSave`, `ctx.text` pode ser alterado e `ctx.cancel = true` impede o salvamento.
+*   `KodeWeb.addOptions(pasta, KodeWeb.optionsForm(campos, padrões))` e `KodeWeb.settings(pasta, padrões)`: página em **⚙️ Configurar**, guardada em `data/user-settings.yaml`.
+*   `KodeWeb.api(pasta, ação, dados)`: chama `plugins/<pasta>/api.php` por `api/plugin.php`, já com login e CSRF. O `api.php` começa com `if (!defined('KODEWEB_PLUGIN_API')) exit;`, lê `$action` e `$plugin_settings` e devolve um array (vira JSON). `$plugin_data_dir` é uma pasta privada em `data/`.
+*   Também: `openAt(caminho, linha)`, `openAbsolute(caminhoAbsoluto, linha)`, `activeTab()`, `replaceText(session, texto)`, `confirm(mensagem)` e `toast(mensagem, tipo)`.

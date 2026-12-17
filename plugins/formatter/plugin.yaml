@@ -1,0 +1,7 @@
+name: Formatar documento
+icon: "✨"
+description: "Formata JS, TS, CSS/SCSS, HTML, JSON, Markdown e YAML com o Prettier no navegador, e PHP com o Pint ou o php-cs-fixer do projeto. Atalho Shift+Alt+F e, se quiser, ao salvar. Usa o .prettierrc do projeto quando existe."
+version: 1.0.0
+creator: Laralabs
+js:
+  - js/formatter.js

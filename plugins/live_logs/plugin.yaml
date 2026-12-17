@@ -1,0 +1,9 @@
+name: Logs ao vivo
+icon: "📜"
+description: "Acompanha em tempo real o laravel.log dos projetos do workspace, o error log do PHP e do Apache e o log do KodeWeb. Filtro por nível, stack trace recolhido e clique em arquivo:linha para abrir no editor."
+version: 1.0.0
+creator: Laralabs
+js:
+  - js/live_logs.js
+css:
+  - css/live_logs.css

@@ -1,0 +1,391 @@
+// Enviar alterados: profiles (workspace folder → FTP/SFTP connection + remote folder),
+// the list of what changed since the last upload or a commit, and the upload in batches.
+(function () {
+    if (!window.KodeWeb) return;
+    const P = 'deploy_changed';
+    const DEFAULT_IGNORE = ['.git', 'node_modules', '.env', '.env.*', '*.log', '.DS_Store', 'Thumbs.db', '.idea', '.vscode'].join('\n');
+    const DEFAULTS = { profiles: [], default_ignore: DEFAULT_IGNORE, batch: 20 };
+    const STATUS = { A: 'Novo', M: 'Alterado', D: 'Apagado' };
+
+    const st = { el: null, profileId: null, changes: [], connections: [], busy: false, editing: null };
+
+    function el(sel) { return st.el.querySelector(sel); }
+    function settings() { return KodeWeb.settings(P, DEFAULTS); }
+    function profiles() { return Array.isArray(settings().profiles) ? settings().profiles : []; }
+    function profile() { return profiles().find(p => p.id === st.profileId) || null; }
+
+    function fmtSize(n) {
+        if (n < 1024) return n + ' B';
+        if (n < 1024 * 1024) return (n / 1024).toFixed(1).replace('.', ',') + ' KB';
+        return (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
+    }
+
+    function fmtDate(iso) {
+        if (!iso) return '';
+        const d = new Date(iso);
+        return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    async function loadConnections() {
+        try {
+            const res = await fetch(getApiUrl('ftp_connections_list') + '?action=ftp_connections_list');
+            const data = await res.json();
+            st.connections = data.success ? data.connections : [];
+        } catch (e) {
+            st.connections = [];
+        }
+    }
+
+    function connName(id) {
+        const c = st.connections.find(c => c.id === id);
+        return c ? (c.name || c.host) : '(conexão apagada)';
+    }
+
+    function renderProfiles() {
+        const select = el('.kwdep-profile');
+        const list = profiles();
+        select.innerHTML = '';
+        if (!list.length) {
+            select.innerHTML = '<option value="">Nenhum perfil</option>';
+            st.profileId = null;
+        } else {
+            list.forEach(p => {
+                const o = document.createElement('option');
+                o.value = p.id;
+                o.textContent = p.name;
+                select.appendChild(o);
+            });
+            if (!list.some(p => p.id === st.profileId)) {
+                let saved = null;
+                try { saved = localStorage.getItem('kodeweb_deploy_profile'); } catch (e) {}
+                st.profileId = list.some(p => p.id === saved) ? saved : list[0].id;
+            }
+            select.value = st.profileId;
+        }
+        el('.kwdep-edit').disabled = !st.profileId;
+        renderSummary();
+    }
+
+    function renderSummary() {
+        const p = profile();
+        const box = el('.kwdep-summary');
+        if (!p) {
+            box.innerHTML = '';
+            el('.kwdep-list').innerHTML = `<div class="kw-ptab-empty">Crie um perfil: a pasta do workspace, a conexão FTP/SFTP e a pasta no servidor.<br><button type="button" class="btn btn-primary btn-sm kwdep-new-inline" style="margin-top: 10px;">＋ Novo perfil</button></div>`;
+            el('.kwdep-new-inline').addEventListener('click', () => editProfile(null));
+            return;
+        }
+        box.innerHTML = `<span>📁 ${KodeWeb.escape(p.local_dir || '(raiz do workspace)')}</span><span>→</span><span>🌐 ${KodeWeb.escape(connName(p.connection_id))}:${KodeWeb.escape(p.remote_dir || '/')}</span>`;
+    }
+
+    // --- profile editor ---
+
+    function editProfile(existing, presetDir) {
+        st.editing = existing ? existing.id : '__new';
+        const p = existing || { name: presetDir ? presetDir.split('/').pop() : '', local_dir: presetDir || '', connection_id: '', remote_dir: '/public_html', ignore: settings().default_ignore };
+        const options = st.connections.map(c => `<option value="${KodeWeb.escape(c.id)}" ${c.id === p.connection_id ? 'selected' : ''}>${KodeWeb.escape((c.name || c.host) + ' (' + (c.protocol || 'ftp').toUpperCase() + ')')}</option>`).join('');
+        el('.kwdep-list').innerHTML = `
+            <form class="kwdep-form">
+                <h4>${existing ? 'Editar perfil' : 'Novo perfil'}</h4>
+                <div class="form-group"><label class="form-label">Nome</label><input class="form-input" name="name" required maxlength="60" value="${KodeWeb.escape(p.name)}" placeholder="kodeweb-site"></div>
+                <div class="form-group"><label class="form-label">Pasta local (relativa ao workspace)</label><input class="form-input" name="local_dir" value="${KodeWeb.escape(p.local_dir)}" placeholder="kodeweb-site"></div>
+                <div class="form-group"><label class="form-label">Conexão FTP/SFTP</label>
+                    <select class="form-input" name="connection_id" required>${options ? '<option value="">Escolha…</option>' + options : '<option value="">Nenhuma conexão salva: crie uma no botão 🌐 FTP</option>'}</select></div>
+                <div class="form-group"><label class="form-label">Pasta no servidor</label><input class="form-input" name="remote_dir" value="${KodeWeb.escape(p.remote_dir)}" placeholder="/public_html"></div>
+                <div class="form-group"><label class="form-label">Ignorar</label><textarea class="form-input" name="ignore" rows="5">${KodeWeb.escape(p.ignore || '')}</textarea>
+                    <div class="kw-plugin-option-help">Um por linha: um nome (.git), um padrão (*.log) ou um caminho (storage/logs/*).</div></div>
+                <div class="form-actions">
+                    ${existing ? '<button type="button" class="btn btn-sm kwdep-delete" style="margin-right: auto; color: var(--accent-error);">Excluir perfil</button>' : ''}
+                    <button type="button" class="btn btn-sm kwdep-cancel">Cancelar</button>
+                    <button type="submit" class="btn btn-sm btn-primary">Salvar perfil</button>
+                </div>
+            </form>`;
+        const form = el('.kwdep-form');
+        form.querySelector('.kwdep-cancel').addEventListener('click', () => { st.editing = null; renderSummary(); renderChanges(); });
+        const del = form.querySelector('.kwdep-delete');
+        if (del) del.addEventListener('click', async () => {
+            if (!(await KodeWeb.confirm(`Excluir o perfil "${existing.name}"? O registro do último envio também é apagado; nada muda no servidor.`))) return;
+            try {
+                await KodeWeb.api(P, 'forget', { profile: existing.id, local_dir: existing.local_dir }).catch(() => {});
+                const s = settings();
+                s.profiles = profiles().filter(x => x.id !== existing.id);
+                await KodeWeb.saveSettings(P, s);
+                st.editing = null;
+                st.changes = [];
+                renderProfiles();
+                renderChanges();
+            } catch (err) {
+                KodeWeb.toast(err.message, 'error');
+            }
+        });
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fd = new FormData(form);
+            const data = {
+                id: existing ? existing.id : 'p' + Date.now().toString(36),
+                name: String(fd.get('name')).trim(),
+                local_dir: String(fd.get('local_dir')).trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''),
+                connection_id: String(fd.get('connection_id')),
+                remote_dir: '/' + String(fd.get('remote_dir')).trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''),
+                ignore: String(fd.get('ignore'))
+            };
+            if (!data.connection_id) {
+                KodeWeb.toast('Escolha a conexão FTP/SFTP.', 'error');
+                return;
+            }
+            try {
+                const s = settings();
+                const list = profiles().slice();
+                const i = list.findIndex(x => x.id === data.id);
+                if (i >= 0) list[i] = data; else list.push(data);
+                s.profiles = list;
+                await KodeWeb.saveSettings(P, s);
+                st.profileId = data.id;
+                st.editing = null;
+                st.changes = [];
+                renderProfiles();
+                check();
+            } catch (err) {
+                KodeWeb.toast('Erro ao salvar o perfil: ' + err.message, 'error');
+            }
+        });
+    }
+
+    // --- changes ---
+
+    function payload(p) {
+        return { profile: p.id, local_dir: p.local_dir, ignore: p.ignore || '' };
+    }
+
+    async function check() {
+        const p = profile();
+        if (!p || st.busy) return;
+        const mode = el('.kwdep-mode').value;
+        const commit = el('.kwdep-commit').value.trim();
+        if (mode === 'commit' && !commit) {
+            KodeWeb.toast('Digite o commit, a tag ou a branch para comparar.', 'error');
+            el('.kwdep-commit').focus();
+            return;
+        }
+        el('.kwdep-list').innerHTML = '<div class="kw-ptab-empty">Comparando…</div>';
+        try {
+            const res = await KodeWeb.api(P, 'scan', Object.assign(payload(p), { mode, commit }));
+            st.changes = res.changes.map(c => Object.assign(c, { checked: c.status !== 'D' }));
+            st.first = res.first;
+            st.total = res.total;
+            st.lastSent = res.last_sent;
+            st.mode = mode;
+            renderChanges();
+        } catch (err) {
+            el('.kwdep-list').innerHTML = `<div class="kw-ptab-empty" style="color: var(--accent-error)">${KodeWeb.escape(err.message)}</div>`;
+        }
+    }
+
+    function renderChanges() {
+        const box = el('.kwdep-list');
+        const p = profile();
+        if (!p || st.editing) return;
+        const info = el('.kwdep-info');
+        if (st.mode !== 'commit' && st.first) {
+            info.innerHTML = `Ainda não há envio registrado para este perfil, então os ${st.total} arquivos da pasta aparecem como novos. Se o servidor já está igual ao workspace, use <button type="button" class="btn btn-sm kwdep-mark-inline">✔ Marcar tudo como enviado</button> e da próxima vez só o que mudar aparece.`;
+            info.querySelector('.kwdep-mark-inline').addEventListener('click', markAll);
+        } else if (st.mode !== 'commit' && st.lastSent) {
+            info.textContent = `Último envio registrado: ${fmtDate(st.lastSent)}.`;
+        } else {
+            info.textContent = st.mode === 'commit' ? 'Arquivos que mudaram desde o commit, mais os que o git ainda não acompanha.' : '';
+        }
+        if (!st.changes.length) {
+            box.innerHTML = st.total === undefined
+                ? '<div class="kw-ptab-empty">Clique em 🔍 Verificar para ver o que mudou.</div>'
+                : '<div class="kw-ptab-empty">Nada para enviar: o servidor está em dia com esta pasta.</div>';
+            updateActions();
+            return;
+        }
+        const rows = st.changes.map((c, i) => `
+            <label class="kwdep-row kwdep-${c.status}">
+                <input type="checkbox" data-i="${i}" ${c.checked ? 'checked' : ''}>
+                <span class="kwdep-status">${STATUS[c.status]}</span>
+                <span class="kwdep-path">${KodeWeb.escape(c.path)}</span>
+                <span class="kwdep-size">${c.status === 'D' ? 'apagar no servidor' : fmtSize(c.size)}</span>
+            </label>`).join('');
+        box.innerHTML = `<div class="kwdep-rows">${rows}</div>`;
+        box.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => {
+            st.changes[+cb.dataset.i].checked = cb.checked;
+            updateActions();
+        }));
+        updateActions();
+    }
+
+    function updateActions() {
+        const chosen = st.changes.filter(c => c.checked);
+        const send = chosen.filter(c => c.status !== 'D').length;
+        const del = chosen.filter(c => c.status === 'D').length;
+        const btn = el('.kwdep-send');
+        btn.disabled = !chosen.length || st.busy;
+        btn.textContent = chosen.length ? `🚀 Enviar ${send} arquivo${send === 1 ? '' : 's'}` + (del ? ` e apagar ${del}` : '') : '🚀 Enviar';
+        el('.kwdep-all').checked = st.changes.length > 0 && chosen.length === st.changes.length;
+        el('.kwdep-all').disabled = !st.changes.length;
+    }
+
+    async function send() {
+        const p = profile();
+        const chosen = st.changes.filter(c => c.checked);
+        if (!p || !chosen.length || st.busy) return;
+        const toSend = chosen.filter(c => c.status !== 'D').map(c => c.path);
+        const toDelete = chosen.filter(c => c.status === 'D').map(c => c.path);
+        const where = `${connName(p.connection_id)}:${p.remote_dir}`;
+        const msg = `Enviar ${toSend.length} arquivo${toSend.length === 1 ? '' : 's'}` + (toDelete.length ? ` e apagar ${toDelete.length}` : '') + ` em ${where}?`;
+        if (!(await KodeWeb.confirm(msg))) return;
+
+        st.busy = true;
+        updateActions();
+        const size = Math.max(1, Math.min(100, Number(settings().batch) || 20));
+        const jobs = [];
+        for (let i = 0; i < toSend.length; i += size) jobs.push({ send: toSend.slice(i, i + size), delete: [] });
+        for (let i = 0; i < toDelete.length; i += size) jobs.push({ send: [], delete: toDelete.slice(i, i + size) });
+        const total = toSend.length + toDelete.length;
+        let done = 0;
+        const failed = [];
+        const progress = el('.kwdep-progress');
+        progress.classList.remove('hidden');
+        try {
+            for (const job of jobs) {
+                progress.querySelector('span').textContent = `Enviando… ${done} de ${total}`;
+                progress.querySelector('i').style.width = (done / total * 100) + '%';
+                const res = await KodeWeb.api(P, 'upload', Object.assign(payload(p), {
+                    connection_id: p.connection_id, remote_dir: p.remote_dir, send: job.send, delete: job.delete
+                }));
+                res.results.forEach(r => {
+                    done++;
+                    if (!r.ok) failed.push(r);
+                    const c = st.changes.find(x => x.path === r.path);
+                    if (c && r.ok) c.sent = true;
+                });
+            }
+            st.changes = st.changes.filter(c => !c.sent);
+            if (failed.length) {
+                KodeWeb.toast(`${done - failed.length} de ${total} feitos. Falharam: ${failed.slice(0, 5).map(f => f.path).join(', ')}${failed.length > 5 ? '…' : ''}`, 'error');
+            } else {
+                KodeWeb.toast(`${total} arquivo${total === 1 ? '' : 's'} em dia em ${where}.`, 'success');
+            }
+        } catch (err) {
+            KodeWeb.toast('Envio interrompido: ' + err.message, 'error');
+            st.changes = st.changes.filter(c => !c.sent);
+        } finally {
+            st.busy = false;
+            progress.classList.add('hidden');
+            st.first = false;
+            st.lastSent = new Date().toISOString();
+            renderChanges();
+        }
+    }
+
+    async function markAll() {
+        const p = profile();
+        if (!p) return;
+        if (!(await KodeWeb.confirm(`Registrar que o servidor já tem tudo de "${p.local_dir || 'raiz do workspace'}" como está agora? Nada é enviado; da próxima vez só aparece o que mudar a partir daqui.`))) return;
+        try {
+            await KodeWeb.api(P, 'mark', payload(p));
+            KodeWeb.toast('Estado atual registrado como enviado.', 'success');
+            el('.kwdep-mode').value = 'last';
+            check();
+        } catch (err) {
+            KodeWeb.toast(err.message, 'error');
+        }
+    }
+
+    function render(container) {
+        container.innerHTML = `
+            <div class="kw-ptab">
+                <div class="kw-ptab-bar">
+                    <span class="kw-ptab-title">🚀 Enviar alterados</span>
+                    <select class="form-input kwdep-profile" title="Perfil"></select>
+                    <button type="button" class="btn btn-sm kwdep-edit" title="Editar perfil">✏️</button>
+                    <button type="button" class="btn btn-sm kwdep-new" title="Novo perfil">＋</button>
+                    <select class="form-input kwdep-mode" title="Comparar com">
+                        <option value="last">desde o último envio</option>
+                        <option value="commit">desde um commit</option>
+                    </select>
+                    <input type="text" class="form-input kwdep-commit hidden" placeholder="commit, tag ou branch" spellcheck="false">
+                    <button type="button" class="btn btn-sm btn-primary kwdep-check">🔍 Verificar</button>
+                    <span class="kw-ptab-status kwdep-summary"></span>
+                </div>
+                <div class="kwdep-actions">
+                    <label class="kw-check"><input type="checkbox" class="kwdep-all"> <span>Todos</span></label>
+                    <span class="kw-ptab-status kwdep-info"></span>
+                    <span class="kwdep-progress hidden"><b><i></i></b><span></span></span>
+                    <button type="button" class="btn btn-sm kwdep-mark" title="Registra o estado atual como enviado, sem enviar nada">✔ Marcar tudo como enviado</button>
+                    <button type="button" class="btn btn-sm btn-primary kwdep-send" disabled>🚀 Enviar</button>
+                </div>
+                <div class="kw-ptab-body kwdep-list"></div>
+            </div>`;
+        st.el = container;
+        el('.kwdep-profile').addEventListener('change', (e) => {
+            st.profileId = e.target.value;
+            try { localStorage.setItem('kodeweb_deploy_profile', st.profileId); } catch (er) {}
+            st.changes = [];
+            st.total = undefined;
+            st.editing = null;
+            renderSummary();
+            renderChanges();
+        });
+        el('.kwdep-edit').addEventListener('click', () => profile() && editProfile(profile()));
+        el('.kwdep-new').addEventListener('click', () => editProfile(null));
+        el('.kwdep-mode').addEventListener('change', (e) => {
+            el('.kwdep-commit').classList.toggle('hidden', e.target.value !== 'commit');
+            if (e.target.value === 'commit') el('.kwdep-commit').focus();
+        });
+        el('.kwdep-commit').addEventListener('keydown', (e) => { if (e.key === 'Enter') check(); });
+        el('.kwdep-check').addEventListener('click', check);
+        el('.kwdep-send').addEventListener('click', send);
+        el('.kwdep-mark').addEventListener('click', markAll);
+        el('.kwdep-all').addEventListener('change', (e) => {
+            st.changes.forEach(c => { c.checked = e.target.checked; });
+            renderChanges();
+        });
+        loadConnections().then(() => {
+            renderProfiles();
+            renderChanges();
+            if (st.pendingDir !== undefined) openForDir(st.pendingDir);
+        });
+    }
+
+    // Folder from the tree: its profile, or a new one for it.
+    function openForDir(dir) {
+        const p = profiles().find(x => (x.local_dir || '') === dir);
+        if (p) {
+            st.profileId = p.id;
+            renderProfiles();
+            check();
+        } else {
+            editProfile(null, dir);
+        }
+        st.pendingDir = undefined;
+    }
+
+    KodeWeb.addTab(P, { title: '🚀 Enviar alterados', render });
+    const open = () => KodeWeb.openTab(P);
+    KodeWeb.addButton('header', { icon: '🚀', label: 'Enviar alterados', onClick: open });
+    KodeWeb.addCommand({ id: 'deploy_changed.open', title: 'Enviar alterados: abrir', run: open });
+    KodeWeb.addFileMenu({
+        id: 'deploy_changed.dir',
+        icon: '🚀',
+        label: 'Enviar alterados desta pasta',
+        when: (path, isDir) => isDir,
+        run: (path) => {
+            const dir = String(path).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+            if (st.el) {
+                open();
+                loadConnections().then(() => openForDir(dir));
+            } else {
+                st.pendingDir = dir;
+                open();
+            }
+        }
+    });
+
+    KodeWeb.addOptions(P, KodeWeb.optionsForm([
+        { key: 'default_ignore', label: 'O que ignorar nos perfis novos', type: 'textarea', rows: 6, help: 'Cada perfil tem a sua lista, editável no ✏️ da aba. Um por linha: um nome (.git), um padrão (*.log) ou um caminho (storage/logs/*).' },
+        { key: 'batch', label: 'Arquivos por requisição', type: 'number', min: 1, max: 100, help: 'Os perfis ficam na própria aba (🚀 no menu 🧩 Plugins ou com o botão direito numa pasta).' }
+    ], DEFAULTS));
+})();

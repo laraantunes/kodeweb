@@ -1,0 +1,9 @@
+name: Enviar alterados
+icon: "🚀"
+description: "Escolhe uma conexão FTP/SFTP salva e envia só o que mudou numa pasta desde o último envio (ou desde um commit), com a lista para conferir antes. Bom para sites que hoje sobem à mão."
+version: 1.0.0
+creator: Laralabs
+js:
+  - js/deploy_changed.js
+css:
+  - css/deploy_changed.css

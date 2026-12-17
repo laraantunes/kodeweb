@@ -1,0 +1,11 @@
+name: Artisan e rotas
+icon: "🛠️"
+description: "Botões para os comandos do Artisan do dia a dia (migrate:status, optimize:clear, queue:failed…) com a saída numa aba, campo para qualquer comando e a lista de rotas com busca: clicar numa rota abre o controller no método."
+version: 1.0.0
+creator: Laralabs
+requires:
+  - php-cli
+js:
+  - js/artisan.js
+css:
+  - css/artisan.css
