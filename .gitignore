@@ -22,3 +22,6 @@ tmp/
 *.njsproj
 *.sln
 *.swp
+
+# Built in CI (release.yml) for Windows ConPTY
+plugins/interactive_terminal/pty-server.exe

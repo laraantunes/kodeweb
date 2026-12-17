@@ -23,10 +23,22 @@ jobs:
       - name: Install Dependencies
         run: composer install --no-dev --optimize-autoloader
 
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Build Windows ConPTY Server (pty-server.exe)
+        working-directory: plugins/interactive_terminal/pty-server
+        run: |
+          GOOS=windows GOARCH=amd64 go mod tidy
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../pty-server.exe .
+
       - name: Clean up dev and unneeded files
         run: |
           rm -rf .git
           rm -rf .github
+          rm -rf plugins/interactive_terminal/pty-server
           rm -f .gitignore
           rm -f composer.json
           rm -f composer.lock

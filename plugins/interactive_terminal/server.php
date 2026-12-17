@@ -18,33 +18,78 @@ require_once dirname(dirname(__DIR__)) . '/config.php';
 class TerminalServer implements MessageComponentInterface {
     protected $clients;
     protected $processes;
+    protected $tickets;
 
     public function __construct() {
         $this->clients = new \SplObjectStorage;
         $this->processes = [];
+        $this->tickets = [];
     }
 
-    /** Accepts the connection only with a fresh one-time ticket from start-server.php. */
-    private function ticketValid(ConnectionInterface $conn) {
-        if (!isset($conn->httpRequest)) return false;
+    /** Accepts the connection only with a fresh one-time ticket from api.php / start-server.php. */
+    private function consumeTicket(ConnectionInterface $conn) {
+        if (!isset($conn->httpRequest)) return null;
         parse_str((string)$conn->httpRequest->getUri()->getQuery(), $query);
         $ticket = $query['t'] ?? '';
-        if (!is_string($ticket) || !preg_match('/^[a-f0-9]{64}$/', $ticket)) return false;
+        if (!is_string($ticket) || !preg_match('/^[a-f0-9]{64}$/', $ticket)) return null;
         $file = kw_data_dir() . '/ws_tickets/' . hash('sha256', $ticket);
-        if (!is_file($file)) return false;
-        $created = (int)file_get_contents($file);
+        if (!is_file($file)) return null;
+        $raw = trim((string)@file_get_contents($file));
         @unlink($file); // single use
-        return $created >= time() - 60;
+        if ($raw === '') return null;
+
+        // New JSON ticket format
+        if ($raw[0] === '{') {
+            $parsed = json_decode($raw, true);
+            if (!is_array($parsed)) return null;
+            $created = (int)($parsed['created'] ?? 0);
+            if ($created < time() - 60) return null;
+            return $parsed;
+        }
+
+        // Legacy plain-timestamp ticket format
+        $created = (int)$raw;
+        if ($created < time() - 60) return null;
+        return [
+            'created' => $created,
+            'preset' => 'shell',
+            'cwd' => '',
+            'command' => '',
+            'args' => [],
+            'connection_id' => '',
+        ];
+    }
+
+    private function resizeLocalPty($pid, $cols, $rows) {
+        $pid = (int)$pid;
+        $cols = max(20, min(500, (int)$cols));
+        $rows = max(5, min(200, (int)$rows));
+        if ($pid <= 0) return;
+
+        if (PHP_OS_FAMILY === 'Linux') {
+            $fd0 = "/proc/{$pid}/fd/0";
+            if (@file_exists($fd0)) {
+                @exec('stty -F ' . escapeshellarg($fd0) . " rows {$rows} cols {$cols} 2>/dev/null");
+            }
+        } elseif (PHP_OS_FAMILY === 'Darwin') {
+            $tty = trim((string)@shell_exec('ps -o tty= -p ' . $pid . ' 2>/dev/null'));
+            if ($tty !== '' && $tty !== '??' && preg_match('/^[A-Za-z0-9\/._-]+$/', $tty)) {
+                $dev = strpos($tty, '/dev/') === 0 ? $tty : '/dev/' . $tty;
+                @exec('stty -f ' . escapeshellarg($dev) . " rows {$rows} cols {$cols} 2>/dev/null");
+            }
+        }
     }
 
     public function onOpen(ConnectionInterface $conn) {
-        if (!$this->ticketValid($conn)) {
+        $ticketData = $this->consumeTicket($conn);
+        if ($ticketData === null) {
             $conn->send(json_encode(['type' => 'error', 'message' => 'Acesso negado ao terminal. Recarregue a página.']));
             $conn->close();
             return;
         }
         $this->clients->attach($conn);
         $this->processes[$conn->resourceId] = [];
+        $this->tickets[$conn->resourceId] = $ticketData;
         echo "New connection! ({$conn->resourceId})\n";
     }
 
@@ -53,11 +98,14 @@ class TerminalServer implements MessageComponentInterface {
         $data = json_decode($msg, true);
         
         if (isset($data['type']) && $data['type'] === 'start') {
-            
+            $ticket = $this->tickets[$from->resourceId] ?? [];
+            $cols = max(20, min(500, (int)($data['cols'] ?? 120)));
+            $rows = max(5, min(200, (int)($data['rows'] ?? 30)));
+            $connId = !empty($ticket['connection_id']) ? (string)$ticket['connection_id'] : (string)($data['connection_id'] ?? '');
+
             // Check for SSH Connection
-            if (isset($data['connection_id']) && !empty($data['connection_id'])) {
-                $connId = $data['connection_id'];
-                if (!is_string($connId) || !preg_match('/^[A-Za-z0-9_]{1,64}$/', $connId)) {
+            if ($connId !== '') {
+                if (!preg_match('/^[A-Za-z0-9_]{1,64}$/', $connId)) {
                     $from->send(json_encode(['type' => 'error', 'message' => 'Conexão SSH inválida.']));
                     return;
                 }
@@ -85,6 +133,7 @@ class TerminalServer implements MessageComponentInterface {
                                     
                                     // Allocate PTY and set up interactive read
                                     $ssh->enablePTY();
+                                    $ssh->setWindowSize($cols, $rows);
                                     $ssh->openShell(); // Open shell synchronously with default timeout
                                     $ssh->setTimeout(0.01); // 10ms non-blocking polling for ReactPHP
                                     
@@ -128,9 +177,16 @@ class TerminalServer implements MessageComponentInterface {
             }
             
             $is_win = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
-            $cwd = dirname(dirname(dirname(__DIR__)));
+            $cwd = !empty($ticket['cwd']) && is_dir($ticket['cwd'])
+                ? $ticket['cwd']
+                : dirname(dirname(dirname(__DIR__)));
+            $preset = (string)($ticket['preset'] ?? 'shell');
 
             if ($is_win) {
+                if ($preset !== 'shell') {
+                    $from->send(json_encode(['type' => 'error', 'message' => 'No Windows, execute o pty-server.exe para usar Antigravity ou Claude Code.']));
+                    return;
+                }
                 $this->processes[$from->resourceId] = [
                     'is_simulated' => true,
                     'cwd' => $cwd,
@@ -141,50 +197,90 @@ class TerminalServer implements MessageComponentInterface {
                 $from->send(json_encode(['type' => 'output', 'data' => $welcome]));
                 $from->send(json_encode(['type' => 'status', 'message' => 'Terminal iniciado (Modo Simulado).']));
             } else {
-                $cmd = 'bash';
-                
+                $shellBin = is_executable('/bin/bash') ? '/bin/bash' : '/bin/sh';
+                if ($preset === 'agy' || $preset === 'claude') {
+                    $bin = trim((string)($ticket['command'] ?? $preset));
+                    if ($bin === '') $bin = $preset;
+                    $extraArgs = is_array($ticket['args'] ?? null) ? $ticket['args'] : [];
+                    $parts = [escapeshellarg($bin)];
+                    foreach ($extraArgs as $arg) {
+                        $parts[] = escapeshellarg((string)$arg);
+                    }
+                    $execLine = 'exec ' . implode(' ', $parts);
+                    // Login shell ensures user PATH (~/.local/bin, ~/.nvm, etc.) is loaded
+                    $cmd = [$shellBin, '-lc', $execLine];
+                } else {
+                    $cmd = [$shellBin];
+                }
+
+                $env = getenv();
+                if (!is_array($env)) $env = [];
+                $env['TERM'] = 'xterm-256color';
+                $env['COLORTERM'] = 'truecolor';
+                if (empty($env['LANG'])) $env['LANG'] = 'C.UTF-8';
+                if (empty($env['LC_ALL'])) $env['LC_ALL'] = 'C.UTF-8';
+                $env['COLUMNS'] = (string)$cols;
+                $env['LINES'] = (string)$rows;
+
                 $descriptorspec = array(
                    0 => array("pty"),
                    1 => array("pty"),
                    2 => array("pty")
                 );
                 
-                $process = @proc_open($cmd, $descriptorspec, $pipes, $cwd, null, ['bypass_shell' => true]);
+                $process = @proc_open($cmd, $descriptorspec, $pipes, $cwd, $env, ['bypass_shell' => true]);
                 
                 if (is_resource($process)) {
                     stream_set_blocking($pipes[1], false);
                     if (isset($pipes[2])) stream_set_blocking($pipes[2], false);
+
+                    $status = proc_get_status($process);
+                    $childPid = (int)($status['pid'] ?? 0);
+                    $this->resizeLocalPty($childPid, $cols, $rows);
                     
                     $this->processes[$from->resourceId] = [
                         'process' => $process,
-                        'pipes' => $pipes
+                        'pipes' => $pipes,
+                        'pid' => $childPid,
                     ];
 
                     $loop = Loop::get();
+                    $connIdKey = $from->resourceId;
                     
-                    $loop->addReadStream($pipes[1], function ($pipe) use ($from) {
+                    $loop->addReadStream($pipes[1], function ($pipe) use ($from, $loop, $connIdKey) {
                         $out = fread($pipe, 8192);
                         if ($out !== false && $out !== '') {
-                            $from->send(json_encode(['type' => 'output', 'data' => mb_convert_encoding($out, 'UTF-8', 'ISO-8859-1')], JSON_INVALID_UTF8_SUBSTITUTE));
+                            $from->send(json_encode(['type' => 'output', 'data' => mb_convert_encoding($out, 'UTF-8', 'UTF-8')], JSON_INVALID_UTF8_SUBSTITUTE));
+                        } elseif (feof($pipe)) {
+                            $loop->removeReadStream($pipe);
+                            $from->send(json_encode(['type' => 'output', 'data' => "\r\n\x1b[33m[Processo encerrado]\x1b[0m\r\n"]));
+                            $from->send(json_encode(['type' => 'status', 'message' => 'Processo encerrado.']));
+                            $this->cleanupProcess($connIdKey);
                         }
                     });
 
                     if (isset($pipes[2])) {
-                        $loop->addReadStream($pipes[2], function ($pipe) use ($from) {
+                        $loop->addReadStream($pipes[2], function ($pipe) use ($from, $loop) {
                             $out = fread($pipe, 8192);
                             if ($out !== false && $out !== '') {
                                 // Ignorar os warnings de Job Control do Bash no inicio da sessão
                                 $out = preg_replace('/bash: cannot set terminal process group \(\d+\): Inappropriate ioctl for device\r?\n?/', '', $out);
                                 $out = preg_replace('/bash: no job control in this shell\r?\n?/', '', $out);
                                 if ($out !== '') {
-                                    $from->send(json_encode(['type' => 'output', 'data' => mb_convert_encoding($out, 'UTF-8', 'ISO-8859-1')], JSON_INVALID_UTF8_SUBSTITUTE));
+                                    $from->send(json_encode(['type' => 'output', 'data' => mb_convert_encoding($out, 'UTF-8', 'UTF-8')], JSON_INVALID_UTF8_SUBSTITUTE));
                                 }
+                            } elseif (feof($pipe)) {
+                                $loop->removeReadStream($pipe);
                             }
                         });
                     }
                     
                     $from->send(json_encode(['type' => 'status', 'message' => 'Terminal PTY iniciado.']));
                 } else {
+                    if ($preset !== 'shell') {
+                        $from->send(json_encode(['type' => 'error', 'message' => 'PTY indisponível neste servidor; Antigravity e Claude Code precisam de PTY real.']));
+                        return;
+                    }
                     // Fallback to simulated terminal if PTY is not supported by hosting
                     $this->processes[$from->resourceId] = [
                         'is_simulated' => true,
@@ -197,6 +293,18 @@ class TerminalServer implements MessageComponentInterface {
                     $from->send(json_encode(['type' => 'output', 'data' => $welcome]));
                     $from->send(json_encode(['type' => 'status', 'message' => 'Terminal Simulado iniciado.']));
                 }
+            }
+        } elseif (isset($data['type']) && $data['type'] === 'resize') {
+            $cols = max(20, min(500, (int)($data['cols'] ?? 120)));
+            $rows = max(5, min(200, (int)($data['rows'] ?? 30)));
+            if (isset($this->processes[$from->resourceId]['is_ssh']) && isset($this->processes[$from->resourceId]['ssh'])) {
+                try {
+                    $this->processes[$from->resourceId]['ssh']->setWindowSize($cols, $rows);
+                } catch (\Throwable $e) {
+                    // ignore resize error
+                }
+            } elseif (!empty($this->processes[$from->resourceId]['pid'])) {
+                $this->resizeLocalPty($this->processes[$from->resourceId]['pid'], $cols, $rows);
             }
         } elseif (isset($data['type']) && $data['type'] === 'input') {
             if (isset($this->processes[$from->resourceId]['is_ssh'])) {
@@ -381,6 +489,7 @@ class TerminalServer implements MessageComponentInterface {
     public function onClose(ConnectionInterface $conn) {
         $this->clients->detach($conn);
         $this->cleanupProcess($conn->resourceId);
+        unset($this->tickets[$conn->resourceId]);
         echo "Connection {$conn->resourceId} has disconnected\n";
     }
 
@@ -388,6 +497,7 @@ class TerminalServer implements MessageComponentInterface {
         echo "An error has occurred: {$e->getMessage()}\n";
         $conn->close();
         $this->cleanupProcess($conn->resourceId);
+        unset($this->tickets[$conn->resourceId]);
     }
 
     private function cleanupProcess($id) {
@@ -403,15 +513,16 @@ class TerminalServer implements MessageComponentInterface {
             } elseif (isset($this->processes[$id]['pipes'])) {
                 $is_win = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
                 if (!$is_win) {
-                    $loop->removeReadStream($this->processes[$id]['pipes'][1]);
-                    $loop->removeReadStream($this->processes[$id]['pipes'][2]);
+                    if (is_resource($this->processes[$id]['pipes'][1])) $loop->removeReadStream($this->processes[$id]['pipes'][1]);
+                    if (isset($this->processes[$id]['pipes'][2]) && is_resource($this->processes[$id]['pipes'][2])) $loop->removeReadStream($this->processes[$id]['pipes'][2]);
                 }
-                fclose($this->processes[$id]['pipes'][0]);
-                fclose($this->processes[$id]['pipes'][1]);
-                fclose($this->processes[$id]['pipes'][2]);
+                foreach ($this->processes[$id]['pipes'] as $p) {
+                    if (is_resource($p)) @fclose($p);
+                }
             }
-            if (isset($this->processes[$id]['process'])) {
-                proc_close($this->processes[$id]['process']);
+            if (isset($this->processes[$id]['process']) && is_resource($this->processes[$id]['process'])) {
+                @proc_terminate($this->processes[$id]['process']);
+                @proc_close($this->processes[$id]['process']);
             }
         }
         unset($this->processes[$id]);

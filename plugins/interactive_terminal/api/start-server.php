@@ -60,11 +60,16 @@ $php_args[] = $serverScript;
 $pidFile = kw_data_dir() . DIRECTORY_SEPARATOR . 'terminal_server.pid';
 
 if ($is_win) {
+    $goExe = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'pty-server.exe';
     // Escapar do Job Object do Apache usando PowerShell Start-Process.
     // Encoded command: paths may have spaces or quotes ("KodeWeb IDE" install folder).
     $psQuote = function ($v) { return "'" . str_replace("'", "''", $v) . "'"; };
-    $psArgs = implode(',', array_map(function ($a) use ($psQuote) { return $psQuote('"' . $a . '"'); }, $php_args));
-    $psCommand = '$p = Start-Process -FilePath ' . $psQuote($php_bin) . ' -ArgumentList ' . $psArgs . ' -WindowStyle Hidden -PassThru; $p.Id';
+    if (is_file($goExe)) {
+        $psCommand = '$p = Start-Process -FilePath ' . $psQuote($goExe) . ' -WorkingDirectory ' . $psQuote(dirname(__DIR__, 3)) . ' -WindowStyle Hidden -PassThru; $p.Id';
+    } else {
+        $psArgs = implode(',', array_map(function ($a) use ($psQuote) { return $psQuote('"' . $a . '"'); }, $php_args));
+        $psCommand = '$p = Start-Process -FilePath ' . $psQuote($php_bin) . ' -ArgumentList ' . $psArgs . ' -WindowStyle Hidden -PassThru; $p.Id';
+    }
     $utf16 = function_exists('mb_convert_encoding') ? mb_convert_encoding($psCommand, 'UTF-16LE', 'UTF-8') : iconv('UTF-8', 'UTF-16LE', $psCommand);
     $encoded = base64_encode($utf16);
     $pid = trim((string)shell_exec('powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' . $encoded));
