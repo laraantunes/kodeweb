@@ -104,12 +104,12 @@ function gitSvgEl(tag, attrs) {
 }
 
 function gitLaneX(i) {
-    return 8 + i * GIT_LANE_W;
+    return 11 + i * GIT_LANE_W;
 }
 
 // One row of the graph: lines from the top edge, through the node, to the bottom edge.
 function gitGraphSvg(c, g, isHead) {
-    const width = gitLaneX(Math.max(g.before.length, g.after.length, g.col + 1) - 1) + 8;
+    const width = gitLaneX(Math.max(g.before.length, g.after.length, g.col + 1) - 1) + 11;
     const svg = gitSvgEl('svg', { width, height: GIT_ROW_H, class: 'git-graph-svg', 'aria-hidden': 'true' });
     const mid = GIT_ROW_H / 2;
     const line = (x1, y1, x2, y2, color) => {
@@ -145,7 +145,7 @@ function gitGraphSvg(c, g, isHead) {
 
 // Vertical lines that keep the graph going next to an opened commit's details.
 function gitGraphContinuation(lanes) {
-    const width = gitLaneX(Math.max(lanes.length, 1) - 1) + 8;
+    const width = gitLaneX(Math.max(lanes.length, 1) - 1) + 11;
     const svg = gitSvgEl('svg', { width, height: 10, preserveAspectRatio: 'none', viewBox: `0 0 ${width} 10`, class: 'git-graph-cont', 'aria-hidden': 'true' });
     lanes.forEach((h, i) => {
         if (h === null) return;
@@ -217,7 +217,7 @@ function renderGitLogPage(commits, append, filtered) {
         frag.appendChild(gitCommitRow(c, g, filtered));
     });
     list.appendChild(frag);
-    list.style.setProperty('--git-graph-w', `${gitLaneX(Math.min(gitLog.maxLanes, GIT_MAX_LANES) - 1) + 8}px`);
+    list.style.setProperty('--git-graph-w', `${gitLaneX(Math.min(gitLog.maxLanes, GIT_MAX_LANES) - 1) + 11}px`);
 
     if (gitLog.hasMore) {
         const more = document.createElement('button');
@@ -257,7 +257,7 @@ function gitCommitRow(c, g, filtered) {
     gitRefLabels(c.refs).forEach(r => {
         const b = document.createElement('span');
         b.className = `git-ref git-ref-${r.kind}`;
-        b.textContent = (r.kind === 'tag' ? '🏷 ' : '') + r.text;
+        b.textContent = r.text;
         b.title = { head: 'Branch atual (HEAD)', branch: 'Branch local', remote: 'Branch remota', tag: 'Tag' }[r.kind];
         top.appendChild(b);
     });

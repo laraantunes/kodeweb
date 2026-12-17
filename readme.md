@@ -11,11 +11,12 @@
 *   **Editor de Código Ace**: Integrado via CDN com tema Darcula, autocomplete inteligente e suporte a realce de sintaxe para dezenas de linguagens e atalhos globais de salvamento.
 *   **Gerenciador de Arquivos**: Árvore de arquivos carregada sob demanda. Suporta criação, renomeação, deleção e drag-and-drop de arquivos locais para upload no servidor.
 *   **Busca no Conteúdo (`Ctrl+Shift+F`)**: Procure texto em todos os arquivos do projeto, com diferenciar maiúsculas, palavra inteira, expressão regular e filtros de pastas/arquivos (incluir e excluir). Os resultados aparecem agrupados por arquivo e abrem na linha certa; **Substituir tudo** pede confirmação antes de gravar.
-*   **Abrir Arquivo Rápido (`Ctrl+P`)**: Busca aproximada pelo nome e pelo caminho (ex.: `apifil` encontra `api/files.php`).
+*   **Abrir Arquivo Rápido (`Ctrl+P`)**: Busca aproximada pelo nome e pelo caminho (ex.: `apifil` encontra `api/files.php`). Também pelo ícone 🔍 da barra superior.
+*   **Comparar Arquivos**: Clique direito em um arquivo da árvore ou numa aba para comparar com outro arquivo, com a aba ativa ou com outra aba aberta, lado a lado (inclusive alterações ainda não salvas).
 *   **Abas mais práticas**: Clique direito na aba para fechar a aba, as outras, as da direita, as salvas ou todas, copiar o caminho e reabrir a última aba fechada (`Alt+Shift+T`).
 *   **Conflito ao Salvar**: Se o arquivo mudou no disco enquanto estava aberto, o botão **Comparar** mostra as diferenças antes de você decidir.
 *   **Preferências do Editor e `.editorconfig`**: Fonte, tamanho, tabulação, espaços ou tabs, quebra de linha e caracteres invisíveis nas Opções. Arquivos `.editorconfig` do projeto são respeitados (indentação, fim de linha, espaços no fim e linha final ao salvar).
-*   **Git Integrado**: Painel visual de versionamento! Veja arquivos modificados (Staged/Unstaged), faça commits, push, pull, e navegue por uma árvore visual do `git log`. Também:
+*   **Git Integrado**: Painel visual de versionamento! Veja arquivos modificados (Staged/Unstaged), faça commits, push, pull e navegue pelo **histórico**: lista de commits com o grafo das branches, etiquetas de branch e tag, busca na mensagem, branch atual ou todas, e os arquivos de cada commit com o diff lado a lado. Também:
     *   Trocar e criar **branches** e guardar alterações no **stash** (guardar, aplicar, descartar).
     *   **Diff lado a lado**, com preparar ou retirar do commit **trecho por trecho**.
     *   **Blame** do arquivo (quem alterou cada linha) e **desfazer o último commit** (quando ainda não foi enviado).
