@@ -1,0 +1,12 @@
+name: Composer e npm
+icon: "📦"
+description: "As dependências de cada projeto (composer.json e package.json) com a versão instalada, quais estão desatualizadas e botões para os scripts, o install e o update."
+version: 1.0.0
+creator: Laralabs
+requires:
+  - exec
+notes: "Usa o composer e o npm do servidor. Sem eles, a aba ainda lista as dependências e as versões instaladas."
+js:
+  - js/deps.js
+css:
+  - css/deps.css

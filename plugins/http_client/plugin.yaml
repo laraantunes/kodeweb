@@ -1,0 +1,12 @@
+name: Cliente HTTP
+icon: "🌐"
+description: "Envia as requisições de arquivos .http e .rest (o formato do REST Client do VS Code e do JetBrains) e mostra a resposta ao lado: status, tempo, cabeçalhos e o corpo formatado. Variáveis com @nome = valor e ambientes no http-client.env.json."
+version: 1.0.0
+creator: Laralabs
+requires:
+  - ext-curl
+notes: "A requisição sai do servidor da IDE, então alcança endereços locais (localhost, *.local) e não esbarra em CORS."
+js:
+  - js/http_client.js
+css:
+  - css/http_client.css

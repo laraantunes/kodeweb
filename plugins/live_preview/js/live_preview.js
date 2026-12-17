@@ -40,7 +40,7 @@
 
         st.pane = document.createElement('div');
         st.pane.id = 'kw-lp-pane';
-        st.pane.className = 'hidden';
+        st.pane.className = 'kw-side-pane hidden';
         st.pane.innerHTML = `
             <div class="kw-lp-bar">
                 <button type="button" class="btn btn-sm" data-act="reload" title="Recarregar">↻</button>
@@ -191,7 +191,7 @@
         st.btn.classList.toggle('kw-lp-on', show);
         st.btn.innerHTML = show ? '<span>✕</span> Fechar prévia' : '<span>👁️</span> Prévia';
         if (show) ed.style.right = window.innerWidth <= 768 ? '0' : '50%';
-        else if (!window.mdPreviewActive) ed.style.right = '0';
+        else if (!window.mdPreviewActive && !document.querySelector('.kw-side-pane:not(.hidden)')) ed.style.right = '0';
         const editor = KodeWeb.editor();
         if (editor) editor.resize();
     }

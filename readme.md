@@ -45,6 +45,9 @@
     *   **🎨 Cores no CSS** (`Alt+Shift+C`): mostra a cor embaixo de `#hex`, `rgb()`, `hsl()` e `var(--cor)` e abre um seletor para trocar a cor do cursor.
     *   **🧰 Caixa de ferramentas**: comandos na paleta para Base64, URL, JSON, maiúsculas, slug, ordenar e tirar linhas repetidas, escapar HTML, UUID e data; uma aba com JWT, hashes, testador de regex e timestamp.
     *   **👁️ Prévia ao vivo** (`Ctrl+Alt+P`): a página ao lado do código em HTML, PHP, Blade e SVG, recarregando ao salvar (e enquanto digita, em HTML), com larguras de celular e tablet.
+    *   **📦 Composer e npm**: dependências de cada projeto com a versão instalada e a mais nova, scripts do `composer.json` e do `package.json`, install, update (geral ou de um pacote), audit e validate.
+    *   **🗺️ Diagrama do banco**: tabelas e chaves estrangeiras de uma conexão salva (MySQL, PostgreSQL, SQLite), com relações deduzidas por `*_id`, busca, foco nas relações de uma tabela e exportação em SVG ou PNG.
+    *   **🌐 Cliente HTTP**: arquivos `.http`/`.rest` no formato do REST Client, com ▶ na margem e `Ctrl+Enter`; variáveis `@nome = valor`, ambientes no `http-client.env.json`, `{{$dotenv NOME}}` e respostas de requisições nomeadas (`{{login.response.body.token}}`). O envio sai do servidor da IDE.
     *   **💻 Terminal Interativo** e **🐘 PHP Info**.
 *   **Criptografia AES-256-CBC**: Todas as senhas (bancos, FTP, SSH, Login) são salvas em sua máquina host de forma blindada, protegidas via chaves dinâmicas na pasta de conexões.
 
@@ -116,6 +119,7 @@ Basta abrir o menu `Opções` -> `Sobre` na interface e clicar em **Buscar Atual
 *   **Formatar documento** (plugin): `Shift + Alt + F`.
 *   **Escolher cor no CSS** (plugin): `Alt + Shift + C`.
 *   **Prévia ao vivo** (plugin): `Ctrl + Alt + P`.
+*   **Enviar a requisição HTTP do cursor** (plugin, em `.http`): `Ctrl + Enter` ou `Ctrl + Alt + R`.
 *   **Reabrir a última aba fechada**: `Alt + Shift + T`.
 *   **Rodar SQL**: `Ctrl + Enter` (dentro da tela de Consulta Customizada do DB Explorer).
 *   **Alternar painel lateral**: `Ctrl + B` ou arraste a barra de expansão.

@@ -1,0 +1,9 @@
+name: Diagrama do banco
+icon: "🗺️"
+description: "Desenha as tabelas e as chaves estrangeiras de uma conexão salva (MySQL, PostgreSQL ou SQLite). Arraste as tabelas, use a roda do mouse para o zoom, procure uma tabela e exporte em SVG ou PNG."
+version: 1.0.0
+creator: Laralabs
+js:
+  - js/db_diagram.js
+css:
+  - css/db_diagram.css
