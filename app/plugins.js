@@ -98,9 +98,19 @@
             });
             menu.appendChild(row);
         });
-        const rect = btn.getBoundingClientRect();
-        menu.style.top = (rect.bottom + 6) + 'px';
-        menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 240)) + 'px';
+        // Phone: the 🧩 button lives in the ⋯ sheet. That sheet closes and the plugin list
+        // opens in its place, under the header (CSS sets the position).
+        const sheet = window.matchMedia('(max-width: 768px), (max-width: 1100px) and (max-height: 560px)').matches;
+        if (sheet) {
+            document.body.classList.remove('mobile-menu-open');
+            menu.style.top = '';
+            menu.style.left = '';
+        } else {
+            const rect = btn.getBoundingClientRect();
+            menu.style.top = (rect.bottom + 6) + 'px';
+            menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 240)) + 'px';
+        }
+        menu.classList.toggle('kw-plugin-menu-sheet', sheet);
         menu.classList.add('active');
     }
 

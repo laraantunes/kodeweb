@@ -34,7 +34,9 @@
         return 'other';
     }
 
-    function parse(text) {
+    // cutHead: the text starts in the middle of the file, so the lines before the first
+    // entry are the end of an entry we did not read (a loose "#17 ..." stack line).
+    function parse(text, cutHead) {
         const out = [];
         let cur = st.entries.length ? st.entries[st.entries.length - 1] : null;
         let continuing = !!cur;
@@ -52,7 +54,7 @@
             if (cur) {
                 cur.more.push(line);
                 if (continuing) cur.changed = true;
-            } else {
+            } else if (!cutHead) {
                 cur = { time: '', level: 'other', msg: line, more: [] };
                 out.push(cur);
             }
@@ -179,7 +181,7 @@
             if (data.skipped && st.offset < 0) setStatus('Mostrando o final do arquivo.');
             st.offset = data.offset;
             if (data.text) {
-                const fresh = parse(data.text);
+                const fresh = parse(data.text, !!data.skipped);
                 st.entries.push(...fresh);
                 append(fresh);
             }

@@ -127,6 +127,7 @@ function initAceEditor() {
     state.editor.on('input', () => {
         if (state.activeTabPath && state.openTabs[state.activeTabPath]) {
             const tab = state.openTabs[state.activeTabPath];
+            if (!tab.session) return; // plugin tabs, images and PDFs have no text
             const isClean = tab.session.getUndoManager().isClean();
             
             if (tab.isDirty !== !isClean) {
