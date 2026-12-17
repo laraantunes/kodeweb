@@ -473,7 +473,8 @@
         { id: 'core.git', title: 'Abrir o Git', run: () => openGitExplorer() },
         { id: 'core.db', title: 'Abrir o Explorador de Banco de Dados', run: () => openDbExplorer() },
         { id: 'core.options', title: 'Abrir Opções', run: () => openOptionsModal() },
-        { id: 'core.plugins', title: 'Gerenciar plugins', run: () => { openOptionsModal(); switchOptionsTab('plugins'); } }
+        { id: 'core.plugins', title: 'Gerenciar plugins', run: () => { openOptionsModal(); switchOptionsTab('plugins'); } },
+        { id: 'core.workspaces', title: 'Gerenciar workspaces', run: () => { openOptionsModal(); switchOptionsTab('env'); } }
     ].forEach(c => { c.core = true; commands.push(c); });
 
     // Shortcuts of plugin commands outside the editor (Ace handles them inside).

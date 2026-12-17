@@ -1,5 +1,6 @@
 // 14. Local Storage State Management
 function savePanelsState() {
+    if (window.__kwSwitchingWorkspace) return; // the next workspace's state is already in place
     const panels = {
         left: document.getElementById('panel-left').classList.contains('hidden'),
         right: document.getElementById('panel-right').classList.contains('hidden'),
@@ -27,6 +28,7 @@ function restorePanelsState() {
 function saveTabsState() {
     if (typeof saveTabsState.timeout !== 'undefined') clearTimeout(saveTabsState.timeout);
     saveTabsState.timeout = setTimeout(() => {
+        if (window.__kwSwitchingWorkspace) return;
         const tabsData = [];
         // Use DOM order to preserve drag and drop reordering
         const domTabs = document.querySelectorAll('#tabs-container .tab');

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/base.php';
+require_once __DIR__ . '/workspaces_lib.php';
 
 /**
  * What a plugin declares in "requires:" that this server lacks, as text for the Plugins
@@ -234,10 +235,6 @@ try {
             }
 
             // System info, active path, and available PDO drivers
-                $historyFile = kw_data_dir() . '/workspaces.json';
-                $workspace_history = file_exists($historyFile) ? json_decode(file_get_contents($historyFile), true) : [];
-                if (!is_array($workspace_history)) $workspace_history = [];
-
                 echo json_encode([
                     'success' => true,
                     'workspace_root' => WORKSPACE_ROOT,
@@ -247,41 +244,39 @@ try {
                     'pdo_drivers' => PDO::getAvailableDrivers(),
                     'local_env' => (isset($GLOBALS['local']) ? $GLOBALS['local'] : false),
                     'workspace_path' => (isset($GLOBALS['env']['WORKSPACE_PATH']) ? $GLOBALS['env']['WORKSPACE_PATH'] : ''),
-                    'workspace_history' => $workspace_history,
+                    'workspaces' => kw_ws_list(WORKSPACE_ROOT),
                     'username' => $username,
                     'is_desktop' => kw_is_desktop(),
                 ]);
                 break;
 
         case 'update_env':
+            // Only LOCAL_ENV here: the workspace is chosen in the Workspaces list (action "workspaces").
             $isLocal = isset($_POST['local_env']) && $_POST['local_env'] === 'true';
-            // Forward slashes and no quotes/newlines: the value goes into .env, read by parse_ini_file().
-            $workspacePath = str_replace(['\\', '"', "\r", "\n"], ['/', '', '', ''], trim($_POST['workspace_path'] ?? ''));
-            if ($workspacePath !== '' && !is_dir($workspacePath)) {
-                throw new Exception("A pasta '$workspacePath' não existe no servidor.");
-            }
-            $env_file = kw_env_file();
-            $envContent = "";
-            if (file_exists($env_file)) {
-                $envContent = file_get_contents($env_file);
-                // Remove existing LOCAL_ENV and WORKSPACE_PATH
-                $envContent = preg_replace('/^LOCAL_ENV=.*\n?/m', '', $envContent);
-                $envContent = preg_replace('/^WORKSPACE_PATH=.*\n?/m', '', $envContent);
-            }
-            $envContent = trim($envContent) . "\nLOCAL_ENV=" . ($isLocal ? '1' : '0') . "\n";
-            if (!empty($workspacePath)) {
-                $envContent .= 'WORKSPACE_PATH="' . $workspacePath . "\"\n";
-                
-                // Update history
-                $historyFile = kw_data_dir() . '/workspaces.json';
-                $history = file_exists($historyFile) ? json_decode(file_get_contents($historyFile), true) : [];
-                if (!is_array($history)) $history = [];
-                $history = array_values(array_unique(array_merge([$workspacePath], $history)));
-                $history = array_slice($history, 0, 10);
-                file_put_contents($historyFile, json_encode($history));
-            }
-            file_put_contents($env_file, trim($envContent) . "\n");
+            kw_env_set_key(kw_env_file(), 'LOCAL_ENV', $isLocal ? '1' : '0');
             echo json_encode(['success' => true]);
+            break;
+
+        case 'workspaces':
+            $op = $_POST['op'] ?? 'list';
+            $result = ['success' => true];
+            if ($op === 'add') {
+                $result['path'] = kw_ws_add($_POST['name'] ?? '', $_POST['path'] ?? '');
+            } elseif ($op === 'remove') {
+                kw_ws_remove($_POST['path'] ?? '', WORKSPACE_ROOT);
+            } elseif ($op === 'rename') {
+                kw_ws_rename($_POST['path'] ?? '', $_POST['name'] ?? '');
+            } elseif ($op === 'use') {
+                $value = kw_ws_use($_POST['path'] ?? '');
+                kw_env_set_key(kw_env_file(), 'WORKSPACE_PATH', $value);
+                // The terminals were in the old workspace
+                unset($_SESSION['terminal_cwd']);
+                $result['reload'] = true;
+            } elseif ($op !== 'list') {
+                throw new Exception("Operação inválida.");
+            }
+            $result['workspaces'] = kw_ws_list(WORKSPACE_ROOT);
+            echo json_encode($result);
             break;
 
         default:

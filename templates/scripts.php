@@ -4,6 +4,7 @@
 <script src="<?= kw_asset('app/editor.js') ?>"></script>
 <script src="<?= kw_asset('app/layout.js') ?>"></script>
 <script src="<?= kw_asset('app/init_status.js') ?>"></script>
+<script src="<?= kw_asset('app/workspaces.js') ?>"></script>
 <script src="<?= kw_asset('app/files.js') ?>"></script>
 <script src="<?= kw_asset('app/tabs.js') ?>"></script>
 <script src="<?= kw_asset('app/diff.js') ?>"></script>

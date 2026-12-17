@@ -1,6 +1,6 @@
 <?php
 
-$app_version = "v3.8.1";
+$app_version = "v3.9.0";
 
 if (!function_exists('kw_is_desktop')) {
     function kw_is_desktop() {

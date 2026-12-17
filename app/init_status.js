@@ -21,19 +21,8 @@ async function fetchSystemStatus() {
                 envCheckbox.checked = data.local_env;
             }
             
-            const workspaceInput = document.getElementById('options-env-workspace');
-            if (workspaceInput && data.workspace_path !== undefined) {
-                workspaceInput.value = data.workspace_path;
-            }
-            
-            const datalist = document.getElementById('workspace-history-list');
-            if (datalist && data.workspace_history) {
-                datalist.innerHTML = '';
-                data.workspace_history.forEach(path => {
-                    const option = document.createElement('option');
-                    option.value = path;
-                    datalist.appendChild(option);
-                });
+            if (data.workspaces && typeof renderWorkspaces === 'function') {
+                renderWorkspaces(data.workspaces);
             }
             
             if (data.username) {

@@ -1897,3 +1897,50 @@ body {
 #modal-options .options-view-fill { display: flex; flex-direction: column; flex: 1; overflow: hidden !important; }
 #modal-options .options-plugins-list { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
 #modal-options .options-plugins-list > * { flex-shrink: 0; }
+
+/* Workspaces list (Options > Ambiente) */
+.kw-ws { display: flex; flex-direction: column; gap: 12px; }
+.kw-ws-head { display: flex; align-items: baseline; gap: 10px; }
+.kw-ws-title { font-size: 15px; font-weight: 700; color: var(--text-active); }
+.kw-ws-count { font-size: 12px; color: var(--text-muted); }
+.kw-ws-help { font-size: 12px; line-height: 1.5; color: var(--text-muted); margin-top: -6px; }
+.kw-ws-list { display: flex; flex-direction: column; border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; max-height: 300px; overflow-y: auto; }
+.kw-ws-empty { padding: 14px; font-size: 13px; color: var(--text-muted); }
+.kw-ws-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border-color); }
+.kw-ws-row:last-child { border-bottom: 0; }
+.kw-ws-row:hover { background: var(--bg-hover); }
+.kw-ws-row.is-active { background: var(--bg-active); }
+.kw-ws-row.is-missing .kw-ws-path { text-decoration: line-through; }
+.kw-ws-icon { color: var(--text-muted); display: grid; place-items: center; flex-shrink: 0; }
+.kw-ws-row.is-active .kw-ws-icon { color: var(--accent); }
+.kw-ws-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.kw-ws-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; font-weight: 600; color: var(--text-active); }
+.kw-ws-path { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kw-ws-badge { font-size: 10px; font-weight: 600; color: var(--text-primary); background: rgba(255,255,255,0.08); border-radius: 999px; padding: 1px 8px; }
+.kw-ws-badge-active { color: #0b0114; background: var(--accent-success); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.kw-ws-badge-missing { color: #ffb3c8; background: rgba(255, 0, 85, 0.18); }
+.kw-ws-used { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.kw-ws-icon-btn { width: 30px; height: 30px; flex-shrink: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); display: grid; place-items: center; cursor: pointer; }
+.kw-ws-icon-btn:hover { background: var(--bg-hover); color: var(--text-active); }
+.kw-ws-remove:hover { background: rgba(255, 0, 85, 0.18); color: #ffb3c8; }
+.kw-ws-icon-btn:focus-visible, .kw-ws-use:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.kw-ws-use { flex-shrink: 0; background: transparent; border: 1px solid var(--border-input); color: var(--text-primary); }
+.kw-ws-use:hover:not(:disabled) { border-color: var(--accent); }
+.kw-ws-use:disabled { opacity: .45; cursor: not-allowed; }
+.kw-ws-lock { width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; color: rgba(255,255,255,0.3); }
+.kw-ws-add { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px dashed var(--border-input); border-radius: 10px; }
+.kw-ws-add-title { font-size: 13px; font-weight: 600; color: var(--text-active); }
+.kw-ws-add-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.kw-ws-field { display: flex; flex-direction: column; gap: 5px; }
+.kw-ws-field .form-label { margin-bottom: 0; font-size: 11px; }
+.kw-ws-field-name { flex: 0 1 170px; min-width: 120px; }
+.kw-ws-field-path { flex: 1 1 260px; min-width: 0; }
+.kw-ws-mono { font-family: var(--font-mono); font-size: 12.5px; }
+.kw-ws-add-btn { flex-shrink: 0; }
+.kw-ws-msg { font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+.kw-ws-msg-ok { color: var(--accent-success); }
+.kw-ws-msg-error { color: #ff7aa2; }
+@media (max-width: 640px) {
+    .kw-ws-used { display: none; }
+    .kw-ws-add-btn { width: 100%; }
+}
