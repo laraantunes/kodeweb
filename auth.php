@@ -10,7 +10,8 @@ $is_api = defined('IS_API') && IS_API;
 if (kw_is_desktop()) {
     $expected_token = (string)getenv('KODEWEB_DESKTOP_TOKEN');
     $sent_token = (string)($_SERVER['HTTP_X_KODEWEB_DESKTOP_TOKEN'] ?? '');
-    if ($expected_token !== '' && !hash_equals($expected_token, $sent_token)) {
+    // Fail closed: without a token from Electron nobody gets in.
+    if ($expected_token === '' || !hash_equals($expected_token, $sent_token)) {
         http_response_code(403);
         if ($is_api) {
             header('Content-Type: application/json');

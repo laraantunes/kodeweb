@@ -50,8 +50,10 @@
         <button class="toggle-btn" id="options-btn" onclick="openOptionsModal()" style="margin-left: 10px; color: var(--text-primary); border-color: var(--border-color);">
             <span>⚙️</span> Opções
         </button>
+        <?php if (!kw_is_desktop()): ?>
         <button class="toggle-btn" id="logout-btn" onclick="window.location.href='logout.php'" style="margin-left: 10px; color: var(--accent-danger); border-color: var(--accent-danger);">
             <span>🚪</span> Sair
         </button>
+        <?php endif; ?>
     </div>
 </header>

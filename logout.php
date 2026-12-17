@@ -1,5 +1,12 @@
 <?php
 // logout.php
+require_once __DIR__ . '/config.php';
+
+// Desktop: there is no logout, closing the app ends the session.
+if (kw_is_desktop()) {
+    header('Location: ./');
+    exit;
+}
 require_once __DIR__ . '/session.php';
 $_SESSION = array();
 if (ini_get("session.use_cookies")) {

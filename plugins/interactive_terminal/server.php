@@ -1,4 +1,10 @@
 <?php
+// Started by api/start-server.php from the command line only, never through the web server.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
+
 use Ratchet\MessageComponentInterface;
 use Ratchet\ConnectionInterface;
 use Ratchet\Server\IoServer;
@@ -313,13 +319,16 @@ class TerminalServer implements MessageComponentInterface {
 }
 
 $port = 28422;
+// Desktop app: only this computer. Web installs keep 0.0.0.0 (the browser connects to host:28422 over http).
+$address = kw_is_desktop() ? '127.0.0.1' : '0.0.0.0';
 $server = IoServer::factory(
     new HttpServer(
         new WsServer(
             new TerminalServer()
         )
     ),
-    $port
+    $port,
+    $address
 );
 
 echo "Terminal WebSocket Server running on port {$port}\n";

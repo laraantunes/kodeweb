@@ -7,7 +7,9 @@
             <button class="db-tab-btn active" id="options-tab-conn-btn" onclick="switchOptionsTab('conn')" style="border-radius: 4px;">Conexões</button>
             <button class="db-tab-btn" id="options-tab-env-btn" onclick="switchOptionsTab('env')" style="border-radius: 4px;">Ambiente</button>
             <button class="db-tab-btn" id="options-tab-editor-btn" onclick="switchOptionsTab('editor')" style="border-radius: 4px;">Editor</button>
+            <?php if (!kw_is_desktop()): ?>
             <button class="db-tab-btn" id="options-tab-user-btn" onclick="switchOptionsTab('user')" style="border-radius: 4px;">Usuário</button>
+            <?php endif; ?>
             <button class="db-tab-btn" id="options-tab-plugins-btn" onclick="switchOptionsTab('plugins')" style="border-radius: 4px;">Plugins</button>
             <button class="db-tab-btn" id="options-tab-about-btn" onclick="switchOptionsTab('about')" style="border-radius: 4px;">Sobre</button>
         </div>
@@ -15,7 +17,7 @@
         <?php require __DIR__ . '/options/conn.php'; ?>
         <?php require __DIR__ . '/options/env.php'; ?>
         <?php require __DIR__ . '/options/editor.php'; ?>
-        <?php require __DIR__ . '/options/user.php'; ?>
+        <?php if (!kw_is_desktop()) require __DIR__ . '/options/user.php'; ?>
         <?php require __DIR__ . '/options/plugins.php'; ?>
         <?php require __DIR__ . '/options/about.php'; ?>
         

@@ -1,8 +1,15 @@
 <?php
 // login.php
 
-require_once __DIR__ . '/session.php';
 require_once __DIR__ . '/config.php';
+
+// Desktop: no install/login, access is the app's token (auth.php).
+if (kw_is_desktop()) {
+    header('Location: ./');
+    exit;
+}
+
+require_once __DIR__ . '/session.php';
 
 $auth_file = kw_data_dir() . '/auth.enc';
 
