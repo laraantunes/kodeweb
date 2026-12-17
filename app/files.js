@@ -147,6 +147,7 @@ function showTreeContextMenu(e, path, name, isDir) {
             <div class="tree-context-menu-item" id="ctx-compare-select" style="display: none;">↔️ Selecionar para comparar</div>
             <div class="tree-context-menu-item" id="ctx-compare-with" style="display: none;">↔️ Comparar com selecionado</div>
             <div class="tree-context-menu-item" id="ctx-compare-active" style="display: none;">↔️ Comparar com aba ativa</div>
+            <div id="ctx-plugin-items"></div>
             <div class="tree-context-menu-item" id="ctx-rename">✏️ Renomear</div>
             <div class="tree-context-menu-item danger" id="ctx-delete">❌ Excluir</div>
         `;
@@ -232,6 +233,22 @@ function showTreeContextMenu(e, path, name, isDir) {
             compareWithItem.style.display = 'none';
             compareActiveItem.style.display = 'none';
         }
+    }
+
+    // Items added by plugins (KodeWeb.addFileMenu).
+    const pluginBox = document.getElementById('ctx-plugin-items');
+    pluginBox.innerHTML = '';
+    if (window.KodeWeb) {
+        KodeWeb._fileMenuItems(path, isDir, name).forEach(item => {
+            const el = document.createElement('div');
+            el.className = 'tree-context-menu-item';
+            el.textContent = (item.icon ? item.icon + ' ' : '') + item.label;
+            el.onclick = () => {
+                menu.classList.remove('active');
+                item.run(path, isDir, name);
+            };
+            pluginBox.appendChild(el);
+        });
     }
 
     document.getElementById('ctx-rename').onclick = () => {

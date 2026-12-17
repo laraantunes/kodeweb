@@ -753,46 +753,61 @@ async function loadPluginsConfig() {
         const response = await fetch(getApiUrl('get_plugins') + '?action=get_plugins');
         const data = await response.json();
 
-        if (data.success) {
-            if (!data.plugins || data.plugins.length === 0) {
-                listContainer.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 20px;">Nenhum plugin instalado.</div>';
-                return;
-            }
-
-            listContainer.innerHTML = '';
-            data.plugins.forEach(plugin => {
-                const item = document.createElement('div');
-                item.className = 'plugin-item';
-                item.style.cssText = 'display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-primary); transition: background 0.2s;';
-                
-                // Add hover style dynamically
-                item.addEventListener('mouseenter', () => {
-                    item.style.background = 'var(--bg-hover)';
-                });
-                item.addEventListener('mouseleave', () => {
-                    item.style.background = 'var(--bg-primary)';
-                });
-
-                const creatorHtml = plugin.creator ? `<span style="font-size: 11px; color: var(--accent); font-weight: 500;">Criado por: ${plugin.creator}</span>` : '';
-                
-                item.innerHTML = `
-                    <div style="padding-top: 2px;">
-                        <input type="checkbox" class="plugin-status-checkbox" data-folder="${plugin.folder}" ${plugin.active ? 'checked' : ''} style="width: 16px; height: 16px; cursor: pointer; accent-color: var(--accent);">
-                    </div>
-                    <div style="flex: 1; display: flex; flex-direction: column; gap: 4px;">
-                        <div style="display: flex; align-items: center; justify-content: space-between;">
-                            <strong style="color: var(--text-active); font-size: 14px;">${plugin.name || plugin.folder}</strong>
-                            <span style="font-size: 11px; background: var(--bg-active); color: var(--text-muted); padding: 2px 6px; border-radius: 4px;">v${plugin.version || '1.0.0'}</span>
-                        </div>
-                        <p style="color: var(--text-muted); font-size: 12px; margin: 0; line-height: 1.4;">${plugin.description || 'Sem descrição.'}</p>
-                        ${creatorHtml}
-                    </div>
-                `;
-                listContainer.appendChild(item);
-            });
-        } else {
-            listContainer.innerHTML = `<div style="text-align: center; color: var(--accent-error); padding: 20px;">Erro ao carregar plugins: ${data.message || 'Erro desconhecido.'}</div>`;
+        if (!data.success) {
+            listContainer.innerHTML = `<div style="text-align: center; color: var(--accent-error); padding: 20px;">Erro ao carregar plugins: ${escapeHTML(data.message || 'Erro desconhecido.')}</div>`;
+            return;
         }
+        if (!data.plugins || data.plugins.length === 0) {
+            listContainer.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 20px;">Nenhum plugin instalado.</div>';
+            return;
+        }
+
+        listContainer.innerHTML = '';
+        data.plugins.forEach(plugin => {
+            const item = document.createElement('div');
+            item.className = 'plugin-item';
+            const optionsPage = plugin.active && window.KodeWeb ? KodeWeb._optionPage(plugin.folder) : null;
+            const missing = (plugin.missing || []).length
+                ? `<div class="plugin-item-missing">Falta no servidor: ${escapeHTML(plugin.missing.join(', '))}</div>` : '';
+            const notes = plugin.notes ? `<div class="plugin-item-notes">${escapeHTML(plugin.notes)}</div>` : '';
+            item.innerHTML = `
+                <label class="plugin-item-head">
+                    <input type="checkbox" class="plugin-status-checkbox" data-folder="${escapeHTML(plugin.folder)}" ${plugin.active ? 'checked' : ''}>
+                    <span class="plugin-item-icon">${escapeHTML(plugin.icon || '🧩')}</span>
+                    <span class="plugin-item-text">
+                        <span class="plugin-item-title">
+                            <strong>${escapeHTML(plugin.name || plugin.folder)}</strong>
+                            <span class="plugin-item-version">v${escapeHTML(plugin.version || '1.0.0')}</span>
+                        </span>
+                        <span class="plugin-item-desc">${escapeHTML(plugin.description || 'Sem descrição.')}</span>
+                        ${plugin.creator ? `<span class="plugin-item-creator">Criado por: ${escapeHTML(plugin.creator)}</span>` : ''}
+                    </span>
+                </label>
+                ${missing}${notes}
+                ${optionsPage ? '<button type="button" class="btn btn-sm plugin-item-config-btn">⚙️ Configurar</button><div class="plugin-item-config hidden"></div>' : ''}
+            `;
+            if (optionsPage) {
+                const btn = item.querySelector('.plugin-item-config-btn');
+                const box = item.querySelector('.plugin-item-config');
+                btn.addEventListener('click', () => {
+                    const opening = box.classList.contains('hidden');
+                    box.classList.toggle('hidden', !opening);
+                    btn.classList.toggle('active', opening);
+                    if (!opening) return;
+                    const save = async (values) => {
+                        try {
+                            await KodeWeb.saveSettings(plugin.folder, values);
+                            showToast('Configurações de ' + (plugin.name || plugin.folder) + ' salvas.', 'success');
+                            optionsPage(box, KodeWeb.settings(plugin.folder), save);
+                        } catch (err) {
+                            showToast('Erro ao salvar: ' + err.message, 'error');
+                        }
+                    };
+                    optionsPage(box, KodeWeb.settings(plugin.folder), save);
+                });
+            }
+            listContainer.appendChild(item);
+        });
     } catch (err) {
         listContainer.innerHTML = `<div style="text-align: center; color: var(--accent-error); padding: 20px;">Erro de conexão ao buscar plugins.</div>`;
     }

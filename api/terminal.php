@@ -1,42 +1,6 @@
 <?php
 require_once __DIR__ . '/base.php';
 
-/**
- * Runs a shell command with stdout+stderr together and a time limit, so a command that
- * waits for input (or never ends) can't hang the request forever.
- */
-function run_with_timeout($cmd, $timeout, &$timedOut) {
-    $timedOut = false;
-    // Output goes to a temp file: on Windows, reading a process pipe blocks and the
-    // time limit would never be checked.
-    $outFile = tempnam(sys_get_temp_dir(), 'kwterm');
-    $null = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? 'NUL' : '/dev/null';
-    $proc = @proc_open($cmd, [0 => ['file', $null, 'r'], 1 => ['file', $outFile, 'w'], 2 => ['redirect', 1]], $pipes);
-    if (!is_resource($proc)) {
-        @unlink($outFile);
-        return @shell_exec($cmd) ?? '';
-    }
-    $start = microtime(true);
-    while (true) {
-        $status = proc_get_status($proc);
-        if (!$status['running']) break;
-        if (microtime(true) - $start > $timeout) {
-            $timedOut = true;
-            if ($null === 'NUL') {
-                @exec('taskkill /F /T /PID ' . (int)$status['pid'] . ' 2>NUL');
-            } else {
-                @proc_terminate($proc, 9);
-            }
-            break;
-        }
-        usleep(50000);
-    }
-    @proc_close($proc);
-    $out = (string)@file_get_contents($outFile);
-    @unlink($outFile);
-    return $out;
-}
-
 try {
     switch ($action) {
         case 'terminal_cmd':

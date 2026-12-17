@@ -30,6 +30,9 @@ window.fetch = async function(input, init) {
         init = Object.assign({}, init, { headers });
     }
 
+    // Polling (plugins) runs in the background without the "Processando..." indicator.
+    if (init.kwBackground) return originalFetch.call(this, input, init);
+
     window.activeRequests++;
     const loader = document.getElementById('global-loading');
     if(loader) loader.style.display = 'inline-flex';
@@ -61,7 +64,7 @@ function getApiUrl(action) {
     const ssh = ['ssh_connections_list', 'ssh_connection_save', 'ssh_connection_delete', 'ssh_test_connection', 'ssh_terminal_cmd'];
     const user = ['update_user'];
     const git = ['git_repos', 'git_status', 'git_diff', 'git_action', 'git_branches', 'git_blame', 'git_file_versions', 'git_log', 'git_commit_show', 'git_commit_file'];
-    const kodeweb = ['status', 'update_kodeweb', 'update_env', 'get_plugins', 'save_plugins', 'save_editor_theme'];
+    const kodeweb = ['status', 'update_kodeweb', 'update_env', 'get_plugins', 'save_plugins', 'save_plugin_settings', 'save_editor_theme'];
 
     if (files.includes(action)) return 'api/files.php';
     if (db.includes(action)) return 'api/db.php';

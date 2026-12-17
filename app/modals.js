@@ -213,7 +213,8 @@ function initEventListeners() {
         const isCtrlP = (e.ctrlKey || e.metaKey) && isP;
         if (isCtrlP) {
             e.preventDefault();
-            toggleGlobalSearchModal();
+            if (e.shiftKey) openCommandPalette();
+            else toggleGlobalSearchModal();
         }
 
         const isS = e.key.toLowerCase() === 's';
@@ -515,6 +516,52 @@ function showPrompt(title, label, defaultValue, onSubmit) {
     setTimeout(() => input.focus(), 150);
 }
 
+// Command palette: the same modal, with ">" in front (Ctrl+Shift+P).
+function openCommandPalette() {
+    const modal = document.getElementById('modal-global-search');
+    const input = document.getElementById('global-search-input');
+    if (modal.classList.contains('active') && input.value.startsWith('>')) {
+        closeModal('modal-global-search');
+        return;
+    }
+    modal.classList.add('active');
+    input.value = '> ';
+    filterGlobalSearchResults();
+    setTimeout(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }, 150);
+}
+
+function renderCommandPalette(query) {
+    const resultsContainer = document.getElementById('global-search-results');
+    const q = query.toLowerCase().replace(/\s+/g, '');
+    const all = window.KodeWeb ? KodeWeb._commands() : [];
+    let list = all.map(c => ({ c, m: q ? fuzzyMatch(q, c.title) : { score: 0, idx: [] } })).filter(x => x.m);
+    if (q) list.sort((a, b) => b.m.score - a.m.score);
+    list = list.slice(0, 30);
+    state.searchFilteredResults = list.map(x => ({ command: x.c }));
+    if (!list.length) {
+        resultsContainer.innerHTML = '<div style="padding: 16px; text-align: center; color: var(--text-muted); font-size: 13px;">Nenhum comando correspondente.</div>';
+        state.searchSelectedIndex = -1;
+        return;
+    }
+    resultsContainer.innerHTML = '';
+    list.forEach(({ c, m }, index) => {
+        const item = document.createElement('div');
+        item.className = 'search-result-item search-result-command' + (index === 0 ? ' selected' : '');
+        item.dataset.index = index;
+        const key = KodeWeb._keyLabel(c.key);
+        item.innerHTML = `
+            <div class="search-result-name">${markFuzzy(c.title, m.idx)}</div>
+            ${key ? `<kbd class="search-result-key">${escapeHTML(key)}</kbd>` : ''}
+        `;
+        item.addEventListener('click', () => {
+            closeModal('modal-global-search');
+            KodeWeb._runCommand(c);
+        });
+        resultsContainer.appendChild(item);
+    });
+    state.searchSelectedIndex = 0;
+}
+
 async function toggleGlobalSearchModal() {
     const modal = document.getElementById('modal-global-search');
     const input = document.getElementById('global-search-input');
@@ -556,8 +603,26 @@ function filterGlobalSearchResults() {
     const input = document.getElementById('global-search-input');
     const query = input.value.trim().toLowerCase();
     const resultsContainer = document.getElementById('global-search-results');
+
+    if (query.startsWith('>')) {
+        renderCommandPalette(query.slice(1).trim());
+        return;
+    }
     
-    if (!state.allFiles) return;
+    if (!state.allFiles) {
+        // Opened as the command palette and the ">" was erased: load the file index now.
+        if (!filterGlobalSearchResults.loading) {
+            filterGlobalSearchResults.loading = true;
+            resultsContainer.innerHTML = '<div style="padding: 16px; text-align: center; color: var(--text-muted); font-size: 13px;">Carregando índice de arquivos...</div>';
+            fetch(getApiUrl('files_list_recursive') + '?action=files_list_recursive').then(r => r.json()).then(data => {
+                if (data.success) state.allFiles = data.files;
+            }).catch(() => {}).finally(() => {
+                filterGlobalSearchResults.loading = false;
+                if (state.allFiles) filterGlobalSearchResults();
+            });
+        }
+        return;
+    }
     
     let filtered = [];
     if (!query) {
@@ -686,8 +751,12 @@ function moveSearchSelection(direction) {
 function selectSearchItem() {
     if (state.searchSelectedIndex >= 0 && state.searchSelectedIndex < state.searchFilteredResults.length) {
         const file = state.searchFilteredResults[state.searchSelectedIndex];
-        openFile(file.path, file.name);
         closeModal('modal-global-search');
+        if (file.command) {
+            KodeWeb._runCommand(file.command);
+            return;
+        }
+        openFile(file.path, file.name);
     }
 }
 
@@ -696,6 +765,7 @@ function escapeRegExp(string) {
 }
 
 window.toggleGlobalSearchModal = toggleGlobalSearchModal;
+window.openCommandPalette = openCommandPalette;
 
 // Database Explorer implementation
 function openDbExplorer() {

@@ -1,6 +1,28 @@
 <?php
 require_once __DIR__ . '/base.php';
 
+/**
+ * What a plugin declares in "requires:" that this server lacks, as text for the Plugins
+ * screen: exec, php-cli, composer, node, npm, git, ext-<extension>.
+ */
+function kodeweb_missing_requirements(array $requires) {
+    $missing = [];
+    foreach ($requires as $req) {
+        $req = (string)$req;
+        if (strpos($req, 'ext-') === 0) {
+            if (!extension_loaded(substr($req, 4))) $missing[] = 'extensão PHP ' . substr($req, 4);
+        } elseif ($req === 'exec') {
+            if (!kw_can_exec()) $missing[] = 'permissão para rodar comandos (exec/proc_open)';
+        } elseif ($req === 'php-cli') {
+            if (!kw_can_exec()) $missing[] = 'php na linha de comando';
+            elseif (kw_php_cli() === 'php' && !kw_has_program('php')) $missing[] = 'php na linha de comando';
+        } elseif (in_array($req, ['composer', 'node', 'npm', 'git'], true)) {
+            if (!kw_has_program($req)) $missing[] = $req;
+        }
+    }
+    return $missing;
+}
+
 try {
     switch ($action) {
         case 'update_kodeweb':
@@ -100,56 +122,65 @@ try {
 
         case 'get_plugins':
             $plugins_dir = $rootDir . '/plugins';
-            $user_settings_file = kw_data_dir() . '/user-settings.yaml';
+            $user_settings = kw_user_settings();
+            $active_folders = $user_settings['plugins']['active'] ?? [];
             $plugins = [];
-            $active_folders = [];
-            
-            if (file_exists($user_settings_file) && class_exists('Symfony\Component\Yaml\Yaml')) {
-                try {
-                    $user_settings = \Symfony\Component\Yaml\Yaml::parseFile($user_settings_file) ?: [];
-                    $active_folders = $user_settings['plugins']['active'] ?? [];
-                } catch (Exception $e) {}
-            }
 
             if (is_dir($plugins_dir)) {
                 foreach (scandir($plugins_dir) as $folder) {
                     if ($folder === '.' || $folder === '..') continue;
                     $yaml_file = $plugins_dir . '/' . $folder . '/plugin.yaml';
-                    if (file_exists($yaml_file) && class_exists('Symfony\Component\Yaml\Yaml')) {
-                        try {
-                            $plugin_data = \Symfony\Component\Yaml\Yaml::parseFile($yaml_file);
-                            $plugins[] = [
-                                'folder' => $folder,
-                                'name' => $plugin_data['name'] ?? $folder,
-                                'description' => $plugin_data['description'] ?? '',
-                                'version' => $plugin_data['version'] ?? '',
-                                'creator' => $plugin_data['creator'] ?? '',
-                                'active' => in_array($folder, $active_folders)
-                            ];
-                        } catch (Exception $e) {}
+                    if (!file_exists($yaml_file)) continue;
+                    try {
+                        $plugin_data = \Symfony\Component\Yaml\Yaml::parseFile($yaml_file);
+                    } catch (Exception $e) {
+                        continue;
                     }
+                    $requires = (array)($plugin_data['requires'] ?? []);
+                    $plugins[] = [
+                        'folder' => $folder,
+                        'name' => $plugin_data['name'] ?? $folder,
+                        'icon' => $plugin_data['icon'] ?? '',
+                        'description' => $plugin_data['description'] ?? '',
+                        'version' => $plugin_data['version'] ?? '',
+                        'creator' => $plugin_data['creator'] ?? '',
+                        'notes' => $plugin_data['notes'] ?? '',
+                        'missing' => kodeweb_missing_requirements($requires),
+                        'active' => in_array($folder, $active_folders)
+                    ];
                 }
             }
+            // Bundled plugins in a fixed order would shuffle; sort by name instead.
+            usort($plugins, function ($a, $b) { return strcasecmp($a['name'], $b['name']); });
             echo json_encode(['success' => true, 'plugins' => $plugins]);
             break;
 
         case 'save_plugins':
             $active_plugins = json_decode($_POST['active_plugins'] ?? '[]', true);
-            $user_settings_file = kw_data_dir() . '/user-settings.yaml';
-            $user_settings = [];
-            
-            if (file_exists($user_settings_file) && class_exists('Symfony\Component\Yaml\Yaml')) {
-                try {
-                    $user_settings = \Symfony\Component\Yaml\Yaml::parseFile($user_settings_file) ?: [];
-                } catch (Exception $e) {}
-            }
-            
+            if (!is_array($active_plugins)) $active_plugins = [];
+            $active_plugins = array_values(array_filter($active_plugins, function ($f) use ($rootDir) {
+                return is_string($f) && preg_match('/^[a-z0-9_\-]{1,64}$/i', $f) && is_file($rootDir . '/plugins/' . $f . '/plugin.yaml');
+            }));
+            $user_settings = kw_user_settings();
             if (!isset($user_settings['plugins'])) $user_settings['plugins'] = [];
             $user_settings['plugins']['active'] = $active_plugins;
-            
-            if (class_exists('Symfony\Component\Yaml\Yaml')) {
-                file_put_contents($user_settings_file, \Symfony\Component\Yaml\Yaml::dump($user_settings, 4, 2));
+            kw_save_user_settings($user_settings);
+            echo json_encode(['success' => true]);
+            break;
+
+        case 'save_plugin_settings':
+            $folder = (string)($_POST['plugin'] ?? '');
+            if (!preg_match('/^[a-z0-9_\-]{1,64}$/i', $folder) || !is_file($rootDir . '/plugins/' . $folder . '/plugin.yaml')) {
+                throw new Exception('Plugin inválido.');
             }
+            $raw = (string)($_POST['settings'] ?? '{}');
+            if (strlen($raw) > 65536) throw new Exception('Configurações grandes demais.');
+            $values = json_decode($raw, true);
+            if (!is_array($values)) throw new Exception('Configurações inválidas.');
+            $user_settings = kw_user_settings();
+            if (!isset($user_settings['plugin_settings']) || !is_array($user_settings['plugin_settings'])) $user_settings['plugin_settings'] = [];
+            $user_settings['plugin_settings'][$folder] = $values;
+            kw_save_user_settings($user_settings);
             echo json_encode(['success' => true]);
             break;
 
@@ -180,9 +211,7 @@ try {
                 $user_settings['editor']['show_invisibles'] = ($_POST['show_invisibles'] ?? '0') === '1';
             }
             
-            if (class_exists('Symfony\Component\Yaml\Yaml')) {
-                file_put_contents($user_settings_file, \Symfony\Component\Yaml\Yaml::dump($user_settings, 4, 2));
-            }
+            kw_save_user_settings($user_settings);
             echo json_encode(['success' => true]);
             break;
 

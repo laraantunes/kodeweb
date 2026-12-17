@@ -22,6 +22,7 @@
 <script src="<?= kw_asset('app/mobile.js') ?>"></script>
 <script src="<?= kw_asset('app/share.js') ?>"></script>
 <script src="<?= kw_asset('app/init.js') ?>"></script>
+<script src="<?= kw_asset('app/plugins.js') ?>"></script>
 <?php
 foreach ($active_plugins as $plugin) {
     if (!empty($plugin['js']) && is_array($plugin['js'])) {

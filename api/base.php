@@ -234,6 +234,108 @@ function connect_ftp($connInfo) {
     return $ftp;
 }
 
+/**
+ * Runs a shell command with stdout+stderr together and a time limit, so a command that
+ * waits for input (or never ends) can't hang the request forever.
+ */
+function run_with_timeout($cmd, $timeout, &$timedOut) {
+    $timedOut = false;
+    // Output goes to a temp file: on Windows, reading a process pipe blocks and the
+    // time limit would never be checked.
+    $outFile = tempnam(sys_get_temp_dir(), 'kwterm');
+    $null = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? 'NUL' : '/dev/null';
+    $proc = @proc_open($cmd, [0 => ['file', $null, 'r'], 1 => ['file', $outFile, 'w'], 2 => ['redirect', 1]], $pipes);
+    if (!is_resource($proc)) {
+        @unlink($outFile);
+        return @shell_exec($cmd) ?? '';
+    }
+    $start = microtime(true);
+    while (true) {
+        $status = proc_get_status($proc);
+        if (!$status['running']) break;
+        if (microtime(true) - $start > $timeout) {
+            $timedOut = true;
+            if ($null === 'NUL') {
+                @exec('taskkill /F /T /PID ' . (int)$status['pid'] . ' 2>NUL');
+            } else {
+                @proc_terminate($proc, 9);
+            }
+            break;
+        }
+        usleep(50000);
+    }
+    @proc_close($proc);
+    $out = (string)@file_get_contents($outFile);
+    @unlink($outFile);
+    return $out;
+}
+
+/** Settings saved by Opções (data/user-settings.yaml). */
+function kw_user_settings() {
+    $file = kw_data_dir() . '/user-settings.yaml';
+    if (!file_exists($file)) return [];
+    try {
+        return \Symfony\Component\Yaml\Yaml::parseFile($file) ?: [];
+    } catch (Exception $e) {
+        return [];
+    }
+}
+
+function kw_save_user_settings(array $settings) {
+    file_put_contents(kw_data_dir() . '/user-settings.yaml', \Symfony\Component\Yaml\Yaml::dump($settings, 6, 2));
+}
+
+/** True when the hosting allows running commands (exec/proc_open not disabled). */
+function kw_can_exec() {
+    $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
+    return function_exists('proc_open') && !in_array('proc_open', $disabled, true)
+        && function_exists('exec') && !in_array('exec', $disabled, true);
+}
+
+/**
+ * Path of the PHP command-line binary. Under Apache PHP_BINARY is httpd itself, so look
+ * next to the loaded php.ini (XAMPP: php/php.exe), then PHP_BINDIR, then the PATH.
+ */
+function kw_php_cli() {
+    static $found = null;
+    if ($found !== null) return $found;
+    $win = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
+    $exe = $win ? 'php.exe' : 'php';
+    $candidates = [];
+    $env = getenv('KODEWEB_PHP_CLI');
+    if ($env) $candidates[] = $env;
+    if (defined('PHP_BINARY') && PHP_BINARY !== '' && preg_match('/^php[\d.]*(\.exe)?$/i', basename(PHP_BINARY))) {
+        $candidates[] = PHP_BINARY;
+    }
+    if (defined('PHP_BINARY') && stripos(basename((string)PHP_BINARY), 'frankenphp') === 0) {
+        $candidates[] = dirname(PHP_BINARY) . DIRECTORY_SEPARATOR . $exe;
+    }
+    $ini = php_ini_loaded_file();
+    if ($ini) $candidates[] = dirname($ini) . DIRECTORY_SEPARATOR . $exe;
+    $candidates[] = PHP_BINDIR . DIRECTORY_SEPARATOR . $exe;
+    foreach ($candidates as $c) {
+        if (is_file($c)) return $found = $c;
+    }
+    return $found = 'php';
+}
+
+/** Whether a program is on the server's PATH (composer, node, git...). */
+function kw_has_program($name) {
+    if (!kw_can_exec() || !preg_match('/^[a-z0-9_\-]+$/i', $name)) return false;
+    $win = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
+    $out = [];
+    $code = 1;
+    @exec(($win ? 'where ' : 'command -v ') . $name . ($win ? ' 2>NUL' : ' 2>/dev/null'), $out, $code);
+    return $code === 0 && !empty($out);
+}
+
+/** Private folder of a plugin inside data/ (blocked from the web). */
+function kw_plugin_data_dir($plugin) {
+    $dir = kw_data_dir() . '/plugins/' . preg_replace('/[^a-z0-9_\-]/i', '', $plugin);
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    return $dir;
+}
+
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
 // Only these actions may run on GET (they only read). Everything else must be a POST

@@ -1,4 +1,6 @@
 (function () {
+    if (!window.KodeWeb) return;
+
     // Carregar xterm.js dinamicamente se não existir
     if (!window.Terminal) {
         const xtermCss = document.createElement('link');
@@ -22,53 +24,39 @@
     let isConnected = false;
     let initAttempts = 0;
 
-    // Criar interface do terminal interativo
-    let pluginContainer = document.getElementById('plugin_interactive_terminal-container');
-    if (!pluginContainer) {
-        pluginContainer = document.createElement('div');
-        pluginContainer.id = 'plugin_interactive_terminal-container';
-        pluginContainer.className = 'plugin-container hidden';
-        pluginContainer.style.width = '100%';
-        pluginContainer.style.height = '100%';
-        pluginContainer.style.overflow = 'hidden';
-        pluginContainer.style.background = '#000000';
-        pluginContainer.style.display = 'flex';
-        pluginContainer.style.flexDirection = 'column';
-
-        // Header de controle
-        const header = document.createElement('div');
-        header.style.padding = '10px';
-        header.style.background = 'var(--bg-secondary)';
-        header.style.borderBottom = '1px solid var(--border-color)';
-        header.style.display = 'flex';
-        header.style.justifyContent = 'space-between';
-        header.style.alignItems = 'center';
-
-        header.innerHTML = `
-            <div style="color: var(--text-primary); font-weight: bold; font-size: 13px;">Terminal Interativo</div>
-            <div>
-                <span id="xterm-status" style="margin-right: 15px; font-size: 12px; color: var(--accent-danger);">Desconectado</span>
-                <button id="xterm-reconnect-btn" class="btn btn-sm btn-primary">Reconectar</button>
-            </div>
-        `;
-
-        // Container do Xterm
-        const xtermContainer = document.createElement('div');
-        xtermContainer.id = 'xterm-container';
-        xtermContainer.style.flex = '1';
-        xtermContainer.style.width = '100%';
-        xtermContainer.style.overflow = 'hidden';
-        xtermContainer.style.padding = '5px';
-
-        pluginContainer.appendChild(header);
-        pluginContainer.appendChild(xtermContainer);
-
-        const editorWrapper = document.querySelector('.editor-wrapper');
-        if (editorWrapper) {
-            editorWrapper.appendChild(pluginContainer);
+    // Aba do terminal (KodeWeb.addTab): cabeçalho com status e o container do xterm.
+    let pluginContainer = null;
+    KodeWeb.addTab('interactive_terminal', {
+        title: 'Terminal Interativo',
+        render(container) {
+            pluginContainer = container;
+            container.style.background = '#000000';
+            container.style.display = 'flex';
+            container.style.flexDirection = 'column';
+            container.innerHTML = `
+                <div style="padding: 10px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                    <div style="color: var(--text-primary); font-weight: bold; font-size: 13px;">Terminal Interativo</div>
+                    <div>
+                        <span id="xterm-status" style="margin-right: 15px; font-size: 12px; color: var(--accent-danger);">Desconectado</span>
+                        <button id="xterm-reconnect-btn" class="btn btn-sm btn-primary">Reconectar</button>
+                    </div>
+                </div>
+                <div id="xterm-container" style="flex: 1; width: 100%; overflow: hidden; padding: 5px;"></div>
+            `;
+            container.querySelector('#xterm-reconnect-btn').addEventListener('click', connectWebSocket);
+        },
+        onShow() {
+            setTimeout(() => { if (fitAddon) fitAddon.fit(); }, 50);
         }
+    });
 
-        document.getElementById('xterm-reconnect-btn').addEventListener('click', connectWebSocket);
+    // Abre a aba e conecta (local ou SSH, conforme window.interactiveTerminalSshConnId).
+    function openTerminalTab(title) {
+        KodeWeb.openTab('interactive_terminal', title);
+        setTimeout(() => {
+            if (fitAddon) fitAddon.fit();
+            if (!isConnected) connectWebSocket();
+        }, 100);
     }
 
     function initXterm() {
@@ -101,7 +89,7 @@
         fitAddon.fit();
 
         window.addEventListener('resize', () => {
-            if (!pluginContainer.classList.contains('hidden')) {
+            if (pluginContainer && !pluginContainer.classList.contains('hidden')) {
                 fitAddon.fit();
             }
         });
@@ -203,7 +191,7 @@
                 if (terminal) {
                     terminal.writeln('\r\n\x1b[31mConexão perdida ou recusada.\x1b[0m');
                     terminal.writeln('\x1b[33mSe você estiver no Windows, o servidor não pode iniciar automaticamente no painel do XAMPP.\x1b[0m');
-                    terminal.writeln('\x1b[33mPor favor, vá na pasta do kodeweb e dê um duplo clique no arquivo \x1b[1miterm-start.bat\x1b[22m\x1b[0m');
+                    terminal.writeln('\x1b[33mPor favor, vá na pasta do kodeweb e dê um duplo clique no arquivo \x1b[1miterm-server.bat\x1b[22m\x1b[0m');
                 }
             };
 
@@ -213,36 +201,26 @@
         }, 1000);
     }
 
-    // Adiciona o botão na barra inferior de terminais
-    const terminalBtns = document.querySelector('.terminal-panel .sidebar-header > div:nth-child(2)');
-    if (terminalBtns && !document.getElementById('btn-add-interactive-terminal')) {
-        const btn = document.createElement('button');
-        btn.className = 'btn btn-sm tooltip-left';
-        btn.id = 'btn-add-interactive-terminal';
-        btn.title = 'Terminal Interativo (WS)';
-        btn.style = 'padding: 2px 6px; font-size:10px; background-color: var(--accent); border-color: var(--accent); color: white; margin-left: 4px;';
-        btn.innerHTML = '💻 Interativo';
-        btn.onclick = () => {
+    // Botão na barra do painel de terminais e comando na paleta.
+    KodeWeb.addButton('terminal', {
+        id: 'btn-add-interactive-terminal',
+        icon: '💻',
+        label: 'Interativo',
+        title: 'Terminal Interativo (WS)',
+        onClick: () => {
             window.interactiveTerminalSshConnId = null; // Clear SSH context for local
-            // Se openFile existir, usa para simular aba. Se não, mostra o container.
-            if (typeof openFile === 'function') {
-                openFile('plugin_interactive_terminal', 'Terminal Interativo');
-                setTimeout(() => {
-                    if (fitAddon) fitAddon.fit();
-                    if (!isConnected) connectWebSocket();
-                }, 100);
-            } else {
-                document.querySelectorAll('.plugin-container, .editor-inner, #db-explorer-view, #ftp-explorer-view, #git-explorer-view').forEach(el => el.classList.add('hidden'));
-                pluginContainer.classList.remove('hidden');
-                setTimeout(() => {
-                    if (fitAddon) fitAddon.fit();
-                    if (!isConnected) connectWebSocket();
-                }, 100);
-            }
-        };
-        terminalBtns.appendChild(btn);
-    }
-    
+            openTerminalTab('Terminal Interativo');
+        }
+    });
+    KodeWeb.addCommand({
+        id: 'interactive_terminal.open',
+        title: 'Terminal Interativo: abrir',
+        run: () => {
+            window.interactiveTerminalSshConnId = null;
+            openTerminalTab('Terminal Interativo');
+        }
+    });
+
     // Add global function for SSH Interactive Terminal
     window.openSshInteractiveTerminal = function(connId, connName) {
         if (typeof closeModal === 'function') closeModal('modal-ssh-connection');
@@ -254,20 +232,6 @@
         }
         
         window.interactiveTerminalSshConnId = connId;
-        
-        if (typeof openFile === 'function') {
-            openFile('plugin_interactive_terminal', 'Terminal Interativo (SSH: ' + connName + ')');
-            setTimeout(() => {
-                if (fitAddon) fitAddon.fit();
-                if (!isConnected) connectWebSocket();
-            }, 100);
-        } else {
-            document.querySelectorAll('.plugin-container, .editor-inner, #db-explorer-view, #ftp-explorer-view, #git-explorer-view').forEach(el => el.classList.add('hidden'));
-            pluginContainer.classList.remove('hidden');
-            setTimeout(() => {
-                if (fitAddon) fitAddon.fit();
-                if (!isConnected) connectWebSocket();
-            }, 100);
-        }
+        openTerminalTab('Terminal Interativo (SSH: ' + connName + ')');
     };
 })();

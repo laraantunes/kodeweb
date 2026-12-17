@@ -27,12 +27,14 @@ $active_plugins = [];
 
 $user_settings_file = kw_data_dir() . '/user-settings.yaml';
 $active_plugin_folders = [];
+$all_plugin_settings = [];
 $editor_theme = 'dracula'; // default
 $editor_prefs = [];
 if (file_exists($user_settings_file) && class_exists('Symfony\Component\Yaml\Yaml')) {
     try {
         $user_settings = Yaml::parseFile($user_settings_file) ?: [];
         $active_plugin_folders = $user_settings['plugins']['active'] ?? [];
+        $all_plugin_settings = $user_settings['plugin_settings'] ?? [];
         $editor_theme = $user_settings['editor']['theme'] ?? 'dracula';
         $editor_prefs = array_intersect_key($user_settings['editor'] ?? [], array_flip(['font_size', 'font_family', 'tab_size', 'soft_tabs', 'wrap', 'editorconfig', 'show_invisibles']));
         if ($editor_theme === 'darcula') $editor_theme = 'dracula'; // fix typo in older configs

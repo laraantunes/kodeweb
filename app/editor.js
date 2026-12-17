@@ -79,10 +79,18 @@ function initAceEditor() {
 
     state.editor.commands.addCommand({
         name: 'globalSearch',
-        // Ctrl+Shift+P too: Ace has its own Ctrl+Shift+P ("select to matching") that swallowed it
-        bindKey: { win: 'Ctrl-P|Ctrl-Shift-P', mac: 'Command-P|Command-Shift-P' },
+        bindKey: { win: 'Ctrl-P', mac: 'Command-P' },
         exec: function(editor) {
             toggleGlobalSearchModal();
+        }
+    });
+
+    // Command palette (plugins add their commands). Overrides Ace's own Ctrl+Shift+P ("select to matching").
+    state.editor.commands.addCommand({
+        name: 'commandPalette',
+        bindKey: { win: 'Ctrl-Shift-P', mac: 'Command-Shift-P' },
+        exec: function(editor) {
+            openCommandPalette();
         }
     });
 

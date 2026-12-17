@@ -1,8 +1,10 @@
 name: Terminal Interativo
+icon: "💻"
 description: Fornece um terminal local e remoto (SSH) interativo utilizando WebSocket e Xterm.js.
-version: 1.0.0
+version: 1.1.0
 creator: Laralabs
+requires:
+  - exec
+notes: "No Windows (XAMPP), deixe aberto o iterm-server.bat da pasta do KodeWeb enquanto usa o terminal."
 js:
   - js/terminal.js
-
-#Nota para usuários Windows: Necessário executar "iterm-server.bat" (presente na raiz do KodeWeb) e manter seu terminal aberto.

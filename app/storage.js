@@ -66,6 +66,8 @@ async function restoreTabsState() {
         const saved = JSON.parse(localStorage.getItem('kodeweb_tabs'));
         if (saved && saved.tabs && saved.tabs.length > 0) {
             for (const t of saved.tabs) {
+                // Tab of a plugin that was turned off (or failed to load): skip it.
+                if (t.path.startsWith('plugin_') && !(window.KodeWeb && KodeWeb._hasTab(t.path))) continue;
                 if (t.isSpecial && t.path === 'db_explorer') {
                     openDbExplorer();
                 } else if (t.isSpecial && t.path === 'git_explorer') {

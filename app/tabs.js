@@ -90,6 +90,7 @@ async function openFile(path, name) {
         if (isDirty) {
             updateTabUI(path);
         }
+        if (window.KodeWeb) KodeWeb.emit('open', state.openTabs[path]);
     } catch (err) {
         showToast("Erro ao abrir arquivo: " + err.message, "error");
     } finally {
@@ -291,6 +292,7 @@ function activateTab(path) {
     }
     
     if (path && path.startsWith('plugin_')) {
+        if (window.KodeWeb) KodeWeb._ensureTab(path);
         document.getElementById('no-file-placeholder').classList.add('hidden');
         document.getElementById('editor').classList.add('hidden');
         if(document.getElementById('image-preview-container')) document.getElementById('image-preview-container').classList.add('hidden');
@@ -319,6 +321,8 @@ function activateTab(path) {
             if (typeof toggleMdPreview === 'function') toggleMdPreview(); // Force close preview when switching to non-markdown
         }
     }
+    // Shows only this plugin's container (if any) and tells the plugins which tab is in front.
+    if (window.KodeWeb) KodeWeb._afterActivate(path);
     saveTabsState();
 }
 
@@ -370,6 +374,7 @@ function proceedCloseTab(path) {
     
     delete state.openTabs[path];
     localStorage.removeItem('kodeweb_dirty_' + path);
+    if (window.KodeWeb && path.startsWith('plugin_')) KodeWeb._closed(path);
     
     // Switch to another tab if closing active
     if (state.activeTabPath === path) {
@@ -386,6 +391,7 @@ function proceedCloseTab(path) {
             if(document.getElementById('ftp-explorer-container')) document.getElementById('ftp-explorer-container').classList.add('hidden');
             if(document.getElementById('git-explorer-container')) document.getElementById('git-explorer-container').classList.add('hidden');
             document.querySelectorAll('.plugin-container').forEach(el => el.classList.add('hidden'));
+            if (window.KodeWeb) KodeWeb._afterActivate(null);
             updateBreadcrumb('');
         }
     }
@@ -405,7 +411,9 @@ async function saveActiveFile(force = false) {
     const tab = state.openTabs[state.activeTabPath];
     if (!tab || !tab.session) return;
     if (!tab.isNew && !tab.isLocal) applyEditorconfigOnSave(tab);
-    const content = state.editor.getValue();
+    // Plugins may change the text (format) or stop the save (syntax error) before it is written.
+    if (!tab.isNew && window.KodeWeb && !(await KodeWeb._beforeSave(tab))) return;
+    const content = tab.session.getValue();
     
     if (tab.isNew) {
         if (typeof openSaveAsModal === 'function') {
@@ -509,6 +517,7 @@ async function saveActiveFile(force = false) {
             updateTabUI(tab.path);
             localStorage.removeItem('kodeweb_dirty_' + tab.path);
             showToast("Arquivo salvo com sucesso.", "success");
+            if (window.KodeWeb) KodeWeb.emit('saved', tab);
         } else if (data.conflict) {
             openSaveConflict(tab);
         } else {
