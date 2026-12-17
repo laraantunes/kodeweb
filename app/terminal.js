@@ -746,6 +746,11 @@ async function loadPluginsConfig() {
     const listContainer = document.getElementById('options-plugins-list');
     if (!listContainer) return;
 
+    const searchInput = document.getElementById('options-plugins-search');
+    const clearBtn = document.getElementById('options-plugins-search-clear');
+    if (searchInput) searchInput.value = '';
+    if (clearBtn) clearBtn.classList.add('hidden');
+
     listContainer.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 20px;">Carregando plugins...</div>';
 
     try {
@@ -765,6 +770,13 @@ async function loadPluginsConfig() {
         data.plugins.forEach(plugin => {
             const item = document.createElement('div');
             item.className = 'plugin-item';
+            item.dataset.search = normalizePluginSearchText([
+                plugin.name,
+                plugin.folder,
+                plugin.description,
+                plugin.creator,
+                plugin.notes
+            ].filter(Boolean).join(' '));
             const optionsPage = plugin.active && window.KodeWeb ? KodeWeb._optionPage(plugin.folder) : null;
             const missing = (plugin.missing || []).length
                 ? `<div class="plugin-item-missing">Falta no servidor: ${escapeHTML(plugin.missing.join(', '))}</div>` : '';
@@ -807,9 +819,64 @@ async function loadPluginsConfig() {
             }
             listContainer.appendChild(item);
         });
+
+        const emptyEl = document.createElement('div');
+        emptyEl.id = 'options-plugins-empty';
+        emptyEl.className = 'options-plugins-empty hidden';
+        emptyEl.textContent = 'Nenhum plugin encontrado.';
+        listContainer.appendChild(emptyEl);
+
+        if (searchInput && searchInput.value.trim()) {
+            filterPluginsList();
+        }
     } catch (err) {
         listContainer.innerHTML = `<div style="text-align: center; color: var(--accent-error); padding: 20px;">Erro de conexão ao buscar plugins.</div>`;
     }
+}
+
+function normalizePluginSearchText(text) {
+    return String(text || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+}
+
+function filterPluginsList() {
+    const searchInput = document.getElementById('options-plugins-search');
+    const clearBtn = document.getElementById('options-plugins-search-clear');
+    const listContainer = document.getElementById('options-plugins-list');
+    if (!searchInput || !listContainer) return;
+
+    const rawQuery = searchInput.value;
+    if (clearBtn) clearBtn.classList.toggle('hidden', rawQuery.length === 0);
+
+    const terms = normalizePluginSearchText(rawQuery).trim().split(/\s+/).filter(Boolean);
+    const items = listContainer.querySelectorAll('.plugin-item');
+    let visibleCount = 0;
+
+    items.forEach(item => {
+        const haystack = item.dataset.search || '';
+        const matches = terms.length === 0 || terms.every(term => haystack.includes(term));
+        item.classList.toggle('hidden', !matches);
+        if (matches) visibleCount++;
+    });
+
+    const emptyEl = document.getElementById('options-plugins-empty');
+    if (emptyEl) {
+        const showEmpty = items.length > 0 && visibleCount === 0;
+        emptyEl.classList.toggle('hidden', !showEmpty);
+        if (showEmpty) {
+            emptyEl.textContent = `Nenhum plugin encontrado para "${rawQuery.trim()}".`;
+        }
+    }
+}
+
+function clearPluginsSearch() {
+    const searchInput = document.getElementById('options-plugins-search');
+    if (!searchInput) return;
+    searchInput.value = '';
+    filterPluginsList();
+    searchInput.focus();
 }
 
 async function savePluginsConfig() {

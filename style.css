@@ -1895,8 +1895,14 @@ body {
 /* Opções: the tab content takes the space left between the tabs and "Fechar", scrolling inside */
 #modal-options .modal-content > [id^="options-"][id$="-view"] { min-height: 0; overflow-y: auto; }
 #modal-options .options-view-fill { display: flex; flex-direction: column; flex: 1; overflow: hidden !important; }
+#modal-options .options-plugins-search { position: relative; display: flex; align-items: center; margin-bottom: 10px; flex-shrink: 0; }
+#modal-options .options-plugins-search-icon { position: absolute; left: 10px; color: var(--text-muted); pointer-events: none; }
+#modal-options .options-plugins-search .form-input { width: 100%; padding-left: 32px; padding-right: 30px; }
+#modal-options .options-plugins-search-clear { position: absolute; right: 6px; width: 22px; height: 22px; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); font-size: 16px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+#modal-options .options-plugins-search-clear:hover { background: var(--bg-hover); color: var(--text-active); }
 #modal-options .options-plugins-list { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
 #modal-options .options-plugins-list > * { flex-shrink: 0; }
+#modal-options .options-plugins-empty { text-align: center; color: var(--text-muted); font-size: 13px; padding: 24px 12px; }
 
 /* Workspaces list (Options > Ambiente) */
 .kw-ws { display: flex; flex-direction: column; gap: 12px; }
