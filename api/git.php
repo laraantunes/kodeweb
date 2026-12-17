@@ -15,9 +15,14 @@ function git_repo_path($repo) {
     return $real;
 }
 
+/** Builds a git command targeting a repository (works across Windows drive letters without `cd /d`). */
+function git_cmd($repo, $args) {
+    return "git -C " . escapeshellarg($repo) . " " . $args;
+}
+
 /** Runs git in a repository. Returns [output (stdout + stderr), exit code]. */
 function git_run($repo, $args) {
-    $cmd = "cd " . escapeshellarg($repo) . " && git " . $args . " 2>&1";
+    $cmd = git_cmd($repo, $args) . " 2>&1";
     $out = [];
     $code = 0;
     exec($cmd, $out, $code);
@@ -105,20 +110,25 @@ try {
             $repo = git_repo_path($_POST['repo'] ?? '');
             
             // Branch
-            $branch = trim(shell_exec("cd " . escapeshellarg($repo) . " && git branch --show-current 2>&1"));
+            [$branchOut, $branchCode] = git_run($repo, "branch --show-current");
+            if ($branchCode !== 0) {
+                throw new Exception(trim($branchOut) ?: "Não foi possível ler o status do Git.");
+            }
+            $branch = trim($branchOut);
             
             // Ahead/Behind count
             $ahead = 0;
             $behind = 0;
-            $rev_count = trim(shell_exec("cd " . escapeshellarg($repo) . " && git rev-list --left-right --count \"HEAD...@{u}\" 2>&1"));
-            if ($rev_count && preg_match('/^(\d+)\s+(\d+)$/', $rev_count, $matches)) {
+            [$rev_count, $revCode] = git_run($repo, 'rev-list --left-right --count "HEAD...@{u}"');
+            $rev_count = trim($rev_count);
+            if ($revCode === 0 && $rev_count && preg_match('/^(\d+)\s+(\d+)$/', $rev_count, $matches)) {
                 $ahead = (int)$matches[1];
                 $behind = (int)$matches[2];
             }
             
             // Status (staged vs unstaged). -z keeps names with spaces/accents intact and
             // gives renames as "new\0old"; stderr (warnings) is not mixed into the list.
-            $status_raw = shell_exec("cd " . escapeshellarg($repo) . " && git status --porcelain=v1 -z" . git_null_redirect());
+            $status_raw = shell_exec(git_cmd($repo, "status --porcelain=v1 -z") . git_null_redirect());
             $staged = [];
             $unstaged = [];
             
@@ -300,29 +310,34 @@ try {
 
         case 'git_branches':
             $repo = git_repo_path($_POST['repo'] ?? '');
-            [$out] = git_run($repo, "branch --format=%(refname:short)");
+            [$out, $localCode] = git_run($repo, "branch --format=%(refname:short)");
+            if ($localCode !== 0) {
+                throw new Exception(trim($out) ?: "Não foi possível listar as branches.");
+            }
             $local = array_values(array_filter(array_map('trim', explode("\n", $out)), 'strlen'));
-            [$out] = git_run($repo, "branch -r --format=%(refname:short)");
-            $remote = array_values(array_filter(array_map('trim', explode("\n", $out)), function ($b) {
+            [$out, $remoteCode] = git_run($repo, "branch -r --format=%(refname:short)");
+            $remote = $remoteCode === 0 ? array_values(array_filter(array_map('trim', explode("\n", $out)), function ($b) {
                 return $b !== '' && substr($b, -5) !== '/HEAD' && strpos($b, '/') !== false;
-            }));
-            [$current] = git_run($repo, "branch --show-current");
-            [$stashes] = git_run($repo, "stash list --format=%gd%x09%s");
+            })) : [];
+            [$current, $currentCode] = git_run($repo, "branch --show-current");
+            [$stashes, $stashCode] = git_run($repo, "stash list --format=%gd%x09%s");
             $stashList = [];
-            foreach (array_filter(explode("\n", $stashes), 'strlen') as $line) {
-                [$ref, $subject] = array_pad(explode("\t", $line, 2), 2, '');
-                $stashList[] = ['ref' => $ref, 'message' => $subject];
+            if ($stashCode === 0) {
+                foreach (array_filter(explode("\n", $stashes), 'strlen') as $line) {
+                    [$ref, $subject] = array_pad(explode("\t", $line, 2), 2, '');
+                    $stashList[] = ['ref' => $ref, 'message' => $subject];
+                }
             }
             [$last, $lastCode] = git_run($repo, "log -1 --format=%h%x09%s");
-            [$pushed] = git_run($repo, "branch -r --contains HEAD");
+            [$pushed, $pushedCode] = git_run($repo, "branch -r --contains HEAD");
             echo json_encode([
                 'success' => true,
-                'current' => trim($current),
+                'current' => $currentCode === 0 ? trim($current) : '',
                 'local' => $local,
                 'remote' => $remote,
                 'stashes' => $stashList,
                 'last_commit' => $lastCode === 0 && trim($last) !== '' ? array_combine(['hash', 'subject'], array_pad(explode("\t", trim($last), 2), 2, '')) : null,
-                'last_commit_pushed' => trim($pushed) !== '',
+                'last_commit_pushed' => $pushedCode === 0 && trim($pushed) !== '',
             ]);
             break;
 
@@ -398,14 +413,14 @@ try {
             $repo = git_repo_path($_POST['repo'] ?? '');
             $file = $_POST['file'] ?? '';
             
-            $output = shell_exec("cd " . escapeshellarg($repo) . " && git diff HEAD -- " . escapeshellarg($file) . " 2>&1");
+            $output = (string)shell_exec(git_cmd($repo, "diff HEAD -- " . escapeshellarg($file)) . " 2>&1");
             
             // Se o output estiver vazio, mas o arquivo existir e for untracked
             if (empty(trim($output)) && file_exists($repo . '/' . $file)) {
-                $status = shell_exec("cd " . escapeshellarg($repo) . " && git status --porcelain -- " . escapeshellarg($file) . " 2>&1");
+                $status = (string)shell_exec(git_cmd($repo, "status --porcelain -- " . escapeshellarg($file)) . " 2>&1");
                 if (strpos($status, '??') !== false) {
                     // É um arquivo novo (untracked). Vamos fazer um diff entre nada e o arquivo
-                    $output = shell_exec("cd " . escapeshellarg($repo) . " && git diff --no-index -- /dev/null " . escapeshellarg($file) . " 2>&1");
+                    $output = (string)shell_exec(git_cmd($repo, "diff --no-index -- /dev/null " . escapeshellarg($file)) . " 2>&1");
                 }
             }
             
@@ -419,24 +434,23 @@ try {
             $msg = $_POST['message'] ?? '';
             
             $output = "";
-            $cmd_base = "cd " . escapeshellarg($repo) . " && ";
             
             if ($git_action === 'stage') {
-                $output = shell_exec($cmd_base . "git add -- " . escapeshellarg($file) . " 2>&1");
+                $output = shell_exec(git_cmd($repo, "add -- " . escapeshellarg($file)) . " 2>&1");
             } elseif ($git_action === 'unstage') {
-                $output = shell_exec($cmd_base . "git reset -q HEAD -- " . escapeshellarg($file) . " 2>&1");
+                $output = shell_exec(git_cmd($repo, "reset -q HEAD -- " . escapeshellarg($file)) . " 2>&1");
             } elseif ($git_action === 'revert') {
-                $output = shell_exec($cmd_base . "git checkout HEAD -- " . escapeshellarg($file) . " 2>&1");
+                $output = (string)shell_exec(git_cmd($repo, "checkout HEAD -- " . escapeshellarg($file)) . " 2>&1");
                 // If it's untracked, checkout won't work, we might need to rm it, but checkout is safer.
                 if (strpos($output, 'error: pathspec') !== false) {
-                    $output = shell_exec($cmd_base . "git clean -f -- " . escapeshellarg($file) . " 2>&1");
+                    $output = shell_exec(git_cmd($repo, "clean -f -- " . escapeshellarg($file)) . " 2>&1");
                 }
             } elseif ($git_action === 'commit') {
                 if (trim($msg) === '') throw new Exception("Escreva a mensagem do commit.");
                 // Message goes through a file: on Windows escapeshellarg() turns quotes and % into spaces.
                 $msgFile = tempnam(sys_get_temp_dir(), 'kwmsg');
                 file_put_contents($msgFile, $msg);
-                $output = shell_exec($cmd_base . "git commit -F " . escapeshellarg($msgFile) . " 2>&1");
+                $output = shell_exec(git_cmd($repo, "commit -F " . escapeshellarg($msgFile)) . " 2>&1");
                 @unlink($msgFile);
             } elseif ($git_action === 'checkout' || $git_action === 'create_branch') {
                 $branch = trim((string)($_POST['branch'] ?? ''));
@@ -479,9 +493,9 @@ try {
                 @unlink($patchFile);
                 if ($code !== 0) throw new Exception(trim($output) ?: "O trecho não pôde ser aplicado.");
             } elseif ($git_action === 'pull') {
-                $output = shell_exec($cmd_base . "git pull 2>&1");
+                $output = shell_exec(git_cmd($repo, "pull") . " 2>&1");
             } elseif ($git_action === 'push') {
-                $output = shell_exec($cmd_base . "git push 2>&1");
+                $output = shell_exec(git_cmd($repo, "push") . " 2>&1");
             } else {
                 throw new Exception("Ação Git desconhecida.");
             }
