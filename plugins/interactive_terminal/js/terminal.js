@@ -21,8 +21,21 @@
     let socket = null;
     let terminal = null;
     let fitAddon = null;
+    let resizeObserver = null;
+    let fitRaf = null;
     let isConnected = false;
     let initAttempts = 0;
+
+    function scheduleFit() {
+        if (fitRaf) cancelAnimationFrame(fitRaf);
+        fitRaf = requestAnimationFrame(() => {
+            fitRaf = null;
+            if (!fitAddon || !pluginContainer || pluginContainer.classList.contains('hidden')) return;
+            const el = document.getElementById('xterm-container');
+            if (!el || el.clientWidth === 0 || el.clientHeight === 0) return;
+            fitAddon.fit();
+        });
+    }
 
     // Aba do terminal (KodeWeb.addTab): cabeçalho com status e o container do xterm.
     let pluginContainer = null;
@@ -41,12 +54,13 @@
                         <button id="xterm-reconnect-btn" class="btn btn-sm btn-primary">Reconectar</button>
                     </div>
                 </div>
-                <div id="xterm-container" style="flex: 1; width: 100%; overflow: hidden; padding: 5px;"></div>
+                <div id="xterm-container" style="flex: 1; min-height: 0; width: 100%; overflow: hidden; padding: 5px; box-sizing: border-box;"></div>
             `;
             container.querySelector('#xterm-reconnect-btn').addEventListener('click', connectWebSocket);
         },
         onShow() {
-            setTimeout(() => { if (fitAddon) fitAddon.fit(); }, 50);
+            scheduleFit();
+            setTimeout(scheduleFit, 50);
         }
     });
 
@@ -54,7 +68,7 @@
     function openTerminalTab(title) {
         KodeWeb.openTab('interactive_terminal', title);
         setTimeout(() => {
-            if (fitAddon) fitAddon.fit();
+            scheduleFit();
             if (!isConnected) connectWebSocket();
         }, 100);
     }
@@ -85,14 +99,16 @@
         fitAddon = new FitAddon.FitAddon();
         terminal.loadAddon(fitAddon);
 
-        terminal.open(document.getElementById('xterm-container'));
+        const xtermEl = document.getElementById('xterm-container');
+        terminal.open(xtermEl);
         fitAddon.fit();
 
-        window.addEventListener('resize', () => {
-            if (pluginContainer && !pluginContainer.classList.contains('hidden')) {
-                fitAddon.fit();
-            }
-        });
+        if (typeof ResizeObserver !== 'undefined') {
+            resizeObserver = new ResizeObserver(scheduleFit);
+            resizeObserver.observe(xtermEl);
+        }
+
+        window.addEventListener('resize', scheduleFit);
 
         terminal.onData(data => {
             if (socket && isConnected) {
