@@ -772,7 +772,7 @@ function openTabContextMenu(e, path) {
                 run: () => compareTargets(state.compareTarget, { path, name: tab.name }),
             });
         }
-        if (comparableTabs.length === 1) {
+        if (comparableTabs.length === 1 && !(state.compareTarget && state.compareTarget.path === comparableTabs[0].path)) {
             items.push({
                 label: `Comparar com ${comparableTabs[0].name}`,
                 run: () => compareTargets({ path, name: tab.name }, { path: comparableTabs[0].path, name: comparableTabs[0].name }),

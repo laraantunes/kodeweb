@@ -144,9 +144,9 @@ function showTreeContextMenu(e, path, name, isDir) {
             <div class="tree-context-menu-item" id="ctx-new-file" style="display: none;">📄+ Novo Arquivo</div>
             <div class="tree-context-menu-item" id="ctx-new-folder" style="display: none;">📁+ Nova Pasta</div>
             <div class="tree-context-menu-item" id="ctx-upload" style="display: none;">📤 Carregar arquivos</div>
-            <div class="tree-context-menu-item" id="ctx-compare-select" style="display: none;">⚖️ Selecionar para comparar</div>
-            <div class="tree-context-menu-item" id="ctx-compare-with" style="display: none;">⚖️ Comparar com selecionado</div>
-            <div class="tree-context-menu-item" id="ctx-compare-active" style="display: none;">⚖️ Comparar com aba ativa</div>
+            <div class="tree-context-menu-item" id="ctx-compare-select" style="display: none;">↔️ Selecionar para comparar</div>
+            <div class="tree-context-menu-item" id="ctx-compare-with" style="display: none;">↔️ Comparar com selecionado</div>
+            <div class="tree-context-menu-item" id="ctx-compare-active" style="display: none;">↔️ Comparar com aba ativa</div>
             <div class="tree-context-menu-item" id="ctx-rename">✏️ Renomear</div>
             <div class="tree-context-menu-item danger" id="ctx-delete">❌ Excluir</div>
         `;
@@ -207,7 +207,7 @@ function showTreeContextMenu(e, path, name, isDir) {
 
             if (state.compareTarget && state.compareTarget.path !== path) {
                 compareWithItem.style.display = 'flex';
-                compareWithItem.textContent = `⚖️ Comparar com ${state.compareTarget.name}`;
+                compareWithItem.textContent = `↔️ Comparar com ${state.compareTarget.name}`;
                 compareWithItem.onclick = () => {
                     menu.classList.remove('active');
                     compareTargets(state.compareTarget, { path, name });
@@ -219,7 +219,7 @@ function showTreeContextMenu(e, path, name, isDir) {
             const activeTab = state.activeTabPath ? state.openTabs[state.activeTabPath] : null;
             if (activeTab && typeof isTextTab === 'function' && isTextTab(activeTab) && activeTab.path !== path) {
                 compareActiveItem.style.display = 'flex';
-                compareActiveItem.textContent = `⚖️ Comparar com aba ativa (${activeTab.name})`;
+                compareActiveItem.textContent = `↔️ Comparar com aba ativa (${activeTab.name})`;
                 compareActiveItem.onclick = () => {
                     menu.classList.remove('active');
                     compareTargets({ path: activeTab.path, name: activeTab.name }, { path, name });

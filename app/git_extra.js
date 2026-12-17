@@ -236,6 +236,13 @@ function showGitSideBySide({ title, subtitle, oldText, newText, binary, onUnifie
         body.innerHTML = '<div style="padding:20px;color:var(--text-muted);">Sem diferenças de conteúdo (pode ser só permissão ou fim de linha).</div>';
         return null;
     }
+    renderSideBySideHunks(body, diff, hunkButton);
+    return diff;
+}
+
+// Draws the hunks of a diff as a two-column table (also used by "Comparar arquivos").
+// hunkButton(diff, hunk) may return a button for each hunk header.
+function renderSideBySideHunks(body, diff, hunkButton) {
     diff.hunks.forEach((h) => {
         const head = document.createElement('div');
         head.className = 'git-hunk-head';
@@ -267,7 +274,6 @@ function showGitSideBySide({ title, subtitle, oldText, newText, binary, onUnifie
         }
         body.appendChild(table);
     });
-    return diff;
 }
 
 async function openGitSideBySide(repo, file, staged) {

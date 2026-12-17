@@ -167,8 +167,16 @@ async function readCompareSource(target) {
     }
 
     const response = await fetch(getApiUrl(formData.get('action')), { method: 'POST', body: formData });
-    const data = await response.json();
+    const label = target.name || target.path.split(/[\\/]/).pop();
+    let data;
+    try {
+        data = await response.json();
+    } catch (e) {
+        // A binary file (zip, font, video...) is not valid UTF-8, so the server cannot send it as JSON.
+        throw new Error(`${label} não é um arquivo de texto.`);
+    }
     if (!data.success) throw new Error(data.message || 'Falha ao ler arquivo.');
+    if ((data.content || '').indexOf('\0') !== -1) throw new Error(`${label} não é um arquivo de texto.`);
 
     return {
         path: target.path,
@@ -262,42 +270,7 @@ function openCompareModal(left, right, showFull = false) {
         return;
     }
 
-    diff.hunks.forEach((h) => {
-        const head = document.createElement('div');
-        head.className = 'git-hunk-head';
-        head.innerHTML = `<span>@@ -${h.oldStart},${h.oldCount} +${h.newStart},${h.newCount} @@</span>`;
-        body.appendChild(head);
-
-        const table = document.createElement('table');
-        table.className = 'git-sbs';
-        const lines = h.lines;
-        let i = 0;
-        const addRow = (l, r) => {
-            const tr = document.createElement('tr');
-            const cell = (cls, text) => {
-                const td = document.createElement('td');
-                td.className = cls;
-                td.textContent = text;
-                tr.appendChild(td);
-            };
-            cell('ln', l ? l.oldNo : '');
-            cell(l ? (l.op === '-' ? 'del' : '') : 'empty', l ? l.text.replace(/\r$/, '') : '');
-            cell('sep', '');
-            cell('ln', r ? r.newNo : '');
-            cell(r ? (r.op === '+' ? 'add' : '') : 'empty', r ? r.text.replace(/\r$/, '') : '');
-            table.appendChild(tr);
-        };
-        while (i < lines.length) {
-            if (lines[i].op === ' ') { addRow(lines[i], lines[i]); i++; continue; }
-            const dels = [], adds = [];
-            while (i < lines.length && lines[i].op === '-') dels.push(lines[i++]);
-            while (i < lines.length && lines[i].op === '+') adds.push(lines[i++]);
-            for (let k = 0; k < Math.max(dels.length, adds.length); k++) {
-                addRow(dels[k] || null, adds[k] || null);
-            }
-        }
-        body.appendChild(table);
-    });
+    renderSideBySideHunks(body, diff);
 }
 
 function openCompareWithTabPicker(basePath) {
