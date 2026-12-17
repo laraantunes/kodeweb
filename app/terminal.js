@@ -773,13 +773,13 @@ async function loadPluginsConfig() {
             item.innerHTML = `
                 <label class="plugin-item-head">
                     <input type="checkbox" class="plugin-status-checkbox" data-folder="${escapeHTML(plugin.folder)}" ${plugin.active ? 'checked' : ''}>
-                    <span class="plugin-item-icon">${escapeHTML(plugin.icon || '🧩')}</span>
+                    <span class="plugin-item-icon">${plugin.icon_image ? `<img src="${escapeHTML(plugin.icon_image)}" alt="">` : escapeHTML(plugin.icon || '🧩')}</span>
                     <span class="plugin-item-text">
                         <span class="plugin-item-title">
                             <strong>${escapeHTML(plugin.name || plugin.folder)}</strong>
                             <span class="plugin-item-version">v${escapeHTML(plugin.version || '1.0.0')}</span>
                         </span>
-                        <span class="plugin-item-desc">${escapeHTML(plugin.description || 'Sem descrição.')}</span>
+                        <span class="plugin-item-desc">${escapeHTML(plugin.description || 'Sem descrição.').replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</span>
                         ${plugin.creator ? `<span class="plugin-item-creator">Criado por: ${escapeHTML(plugin.creator)}</span>` : ''}
                     </span>
                 </label>

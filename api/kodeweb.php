@@ -141,6 +141,12 @@ try {
                         'folder' => $folder,
                         'name' => $plugin_data['name'] ?? $folder,
                         'icon' => $plugin_data['icon'] ?? '',
+                        // Optional image icon shipped with the plugin (svg/png/webp, inside its folder).
+                        'icon_image' => (function () use ($plugin_data, $plugins_dir, $folder) {
+                            $img = str_replace('\\', '/', (string)($plugin_data['icon_image'] ?? ''));
+                            if ($img === '' || strpos($img, '..') !== false || !preg_match('/\.(svg|png|webp)$/i', $img)) return '';
+                            return is_file($plugins_dir . '/' . $folder . '/' . $img) ? 'plugins/' . rawurlencode($folder) . '/' . implode('/', array_map('rawurlencode', explode('/', ltrim($img, '/')))) : '';
+                        })(),
                         'description' => $plugin_data['description'] ?? '',
                         'version' => $plugin_data['version'] ?? '',
                         'creator' => $plugin_data['creator'] ?? '',

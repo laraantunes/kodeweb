@@ -132,6 +132,15 @@ function createTabUI(path, name) {
         }
     });
     
+    const tabImage = path.startsWith('plugin_') && window.KodeWeb ? KodeWeb._tabImage(path) : '';
+    if (tabImage) {
+        const img = document.createElement('img');
+        img.className = 'tab-image';
+        img.src = tabImage;
+        img.alt = '';
+        tab.appendChild(img);
+    }
+
     const title = document.createElement('span');
     title.className = 'tab-title';
     title.textContent = name;

@@ -90,7 +90,8 @@
             const row = document.createElement('button');
             row.type = 'button';
             row.className = 'kw-plugin-menu-item';
-            row.innerHTML = `<span class="kw-plugin-menu-icon">${escapeHTML(item.icon || '🧩')}</span><span>${escapeHTML(item.label)}</span>`;
+            const icon = item.image ? `<img src="${escapeHTML(item.image)}" alt="">` : escapeHTML(item.icon || '🧩');
+            row.innerHTML = `<span class="kw-plugin-menu-icon">${icon}</span><span>${escapeHTML(item.label)}</span>`;
             if (item.title) row.title = item.title;
             row.addEventListener('click', () => {
                 menu.classList.remove('active');
@@ -257,7 +258,7 @@
             return json;
         },
 
-        /** A tab of its own in the editor area. render(container) runs on first open. */
+        /** A tab of its own in the editor area. render(container) runs on first open; opts.image shows an icon before the title. */
         addTab(id, opts) {
             const path = 'plugin_' + id;
             tabs[path] = Object.assign({ id, title: id, rendered: false, container: null }, opts || {});
@@ -329,6 +330,9 @@
 
         optionsForm,
 
+        /** URL of a file shipped with a plugin, such as an icon: KodeWeb.asset('lizta', 'img/lizta.svg'). */
+        asset: (plugin, file) => 'plugins/' + encodeURIComponent(plugin) + '/' + String(file).split('/').map(encodeURIComponent).join('/'),
+
         /** Events: 'beforeSave' (ctx: text can be changed, cancel = true stops), 'saved', 'open', 'tab'. */
         on(event, fn, opts) {
             (handlers[event] = handlers[event] || []).push({ fn, order: (opts && opts.order) || 50 });
@@ -387,6 +391,7 @@
         // --- used by the IDE core (tabs.js, files.js, modals.js, terminal.js) ---
 
         _hasTab: (path) => !!tabs[path],
+        _tabImage: (path) => (tabs[path] && tabs[path].image) || '',
         _ensureTab: (path) => ensureTab(path),
         _afterActivate(path) {
             if (shownPluginTab && shownPluginTab !== path && tabs[shownPluginTab] && tabs[shownPluginTab].onHide) {

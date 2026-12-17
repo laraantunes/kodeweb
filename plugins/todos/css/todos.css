@@ -13,3 +13,8 @@
 .kwtodo-tag-HACK, .kwtodo-tag-XXX { background: rgba(255, 176, 32, .16); color: #ffc75e; }
 .kwtodo-text { flex: 1; min-width: 0; color: var(--text-primary); white-space: pre-wrap; word-break: break-word; }
 .kwtodo-collapsed + .kwtodo-items { display: none; }
+.kwtodo-lizta { border: 0; background: transparent; cursor: pointer; padding: 0 4px; opacity: 0; line-height: 1; align-self: center; }
+.kwtodo-lizta img { width: 14px; height: 14px; display: block; }
+.kwtodo-item:hover .kwtodo-lizta, .kwtodo-lizta:focus-visible { opacity: .8; }
+.kwtodo-lizta:hover { opacity: 1; }
+@media (hover: none) { .kwtodo-lizta { opacity: .7; } }

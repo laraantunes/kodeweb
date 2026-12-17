@@ -48,6 +48,7 @@
     *   **📦 Composer e npm**: dependências de cada projeto com a versão instalada e a mais nova, scripts do `composer.json` e do `package.json`, install, update (geral ou de um pacote), audit e validate.
     *   **🗺️ Diagrama do banco**: tabelas e chaves estrangeiras de uma conexão salva (MySQL, PostgreSQL, SQLite), com relações deduzidas por `*_id`, busca, foco nas relações de uma tabela e exportação em SVG ou PNG.
     *   **🌐 Cliente HTTP**: arquivos `.http`/`.rest` no formato do REST Client, com ▶ na margem e `Ctrl+Enter`; variáveis `@nome = valor`, ambientes no `http-client.env.json`, `{{$dotenv NOME}}` e respostas de requisições nomeadas (`{{login.response.body.token}}`). O envio sai do servidor da IDE.
+    *   **Lizta**: conecta a IDE ao Lizta com um token de acesso (guardado criptografado). `Ctrl+Alt+L` cria um item a partir da linha, do TODO ou do trecho selecionado, com o código na descrição e um link de volta para o arquivo e a linha; a aba mostra os itens da lista de cada projeto, com conclusão e criação rápida. A lista TODO e FIXME ganha um botão para criar o item.
     *   **💻 Terminal Interativo** e **🐘 PHP Info**.
 *   **Criptografia AES-256-CBC**: Todas as senhas (bancos, FTP, SSH, Login) são salvas em sua máquina host de forma blindada, protegidas via chaves dinâmicas na pasta de conexões.
 

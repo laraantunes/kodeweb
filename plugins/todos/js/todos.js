@@ -61,7 +61,7 @@
                     const tag = tagOf(m);
                     const r = m.ranges[0] || [0, 0];
                     const after = Array.from(m.text).slice(r[0] + r[1]).join('').replace(/^[\s:(\-\])]+/, '').replace(/\s*(\*\/|-->|#}|--}})\s*$/, '');
-                    return `<div class="kwtodo-item" data-path="${KodeWeb.escape(f.path)}" data-line="${m.line}" data-col="${r[0]}"><span class="kwtodo-line">${m.line}</span><span class="kwtodo-tag kwtodo-tag-${KodeWeb.escape(tag)}">${KodeWeb.escape(tag)}</span><span class="kwtodo-text">${KodeWeb.escape(after.trim() || m.text.trim())}</span></div>`;
+                    return `<div class="kwtodo-item" data-path="${KodeWeb.escape(f.path)}" data-line="${m.line}" data-col="${r[0]}"><span class="kwtodo-line">${m.line}</span><span class="kwtodo-tag kwtodo-tag-${KodeWeb.escape(tag)}">${KodeWeb.escape(tag)}</span><span class="kwtodo-text">${KodeWeb.escape(after.trim() || m.text.trim())}</span>${KodeWeb.lizta ? `<button type="button" class="kwtodo-lizta" title="Criar item no Lizta" data-text="${KodeWeb.escape(m.text)}"><img src="${KodeWeb.escape(KodeWeb.lizta.icon)}" alt="Lizta"></button>` : ''}</div>`;
                 }).join('')}</div>`;
         }).join('');
         body.innerHTML = html || '<div class="kw-ptab-empty">Nenhuma marcação encontrada. 🎉</div>';
@@ -93,6 +93,12 @@
             render();
         });
         el('.kwtodo-body').addEventListener('click', (e) => {
+            const lizta = e.target.closest('.kwtodo-lizta');
+            if (lizta && KodeWeb.lizta) {
+                const row = lizta.closest('.kwtodo-item');
+                KodeWeb.lizta.createFrom({ path: row.dataset.path, line: parseInt(row.dataset.line, 10), text: lizta.dataset.text, code: lizta.dataset.text });
+                return;
+            }
             const item = e.target.closest('.kwtodo-item');
             if (item) {
                 KodeWeb.openAt(item.dataset.path, parseInt(item.dataset.line, 10), parseInt(item.dataset.col, 10));
