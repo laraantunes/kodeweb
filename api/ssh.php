@@ -96,7 +96,15 @@ try {
             }
             
             if ($cmd === '') {
-                echo json_encode(['success' => true, 'output' => '', 'cwd' => $_SESSION['ssh_cwd'][$terminal_id], 'autocomplete_list' => []]);
+                $autocomplete_list = [];
+                $lsOutput = $ssh->exec("cd " . escapeshellarg($_SESSION['ssh_cwd'][$terminal_id]) . " && ls -1p 2>/dev/null");
+                if ($lsOutput) {
+                    foreach (explode("\n", trim($lsOutput)) as $line) {
+                        $line = trim($line);
+                        if ($line !== '') $autocomplete_list[] = $line;
+                    }
+                }
+                echo json_encode(['success' => true, 'output' => '', 'cwd' => $_SESSION['ssh_cwd'][$terminal_id], 'autocomplete_list' => $autocomplete_list], JSON_INVALID_UTF8_SUBSTITUTE);
                 break;
             }
             
@@ -130,6 +138,64 @@ try {
                 'output' => $clean_output,
                 'cwd' => $_SESSION['ssh_cwd'][$terminal_id],
                 'autocomplete_list' => $autocomplete_list
+            ], JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+
+        case 'ssh_terminal_complete':
+            $connection_id = $_POST['connection_id'] ?? '';
+            $terminal_id = $_POST['terminal_id'] ?? 'default';
+            $prefix = (string)($_POST['prefix'] ?? '');
+
+            $connInfo = get_ssh_connection($connection_id);
+            $ssh = connect_ssh($connInfo);
+
+            if (!isset($_SESSION['ssh_cwd'])) $_SESSION['ssh_cwd'] = [];
+            if (!isset($_SESSION['ssh_cwd'][$terminal_id])) {
+                $pwdOutput = $ssh->exec('pwd');
+                $_SESSION['ssh_cwd'][$terminal_id] = trim($pwdOutput);
+            }
+            $current_cwd = $_SESSION['ssh_cwd'][$terminal_id];
+
+            $last_slash = strrpos($prefix, '/');
+            if ($last_slash !== false) {
+                $dir_prefix = substr($prefix, 0, $last_slash + 1);
+                $partial = substr($prefix, $last_slash + 1);
+            } else {
+                $dir_prefix = '';
+                $partial = $prefix;
+            }
+
+            if ($dir_prefix === '') {
+                $ls_cmd = "cd " . escapeshellarg($current_cwd) . " && ls -1ap 2>/dev/null";
+            } elseif ($dir_prefix === '~/') {
+                $ls_cmd = "cd ~ && ls -1ap 2>/dev/null";
+            } elseif (strpos($dir_prefix, '~/') === 0) {
+                $sub = substr($dir_prefix, 2);
+                $ls_cmd = "cd ~ && cd " . escapeshellarg($sub) . " && ls -1ap 2>/dev/null";
+            } elseif ($dir_prefix[0] === '/') {
+                $ls_cmd = "cd " . escapeshellarg($dir_prefix) . " && ls -1ap 2>/dev/null";
+            } else {
+                $ls_cmd = "cd " . escapeshellarg($current_cwd) . " && cd " . escapeshellarg($dir_prefix) . " && ls -1ap 2>/dev/null";
+            }
+
+            $lsOutput = $ssh->exec($ls_cmd);
+            $matches = [];
+            if ($lsOutput) {
+                $show_hidden = ($partial !== '' && $partial[0] === '.');
+                foreach (explode("\n", $lsOutput) as $line) {
+                    $entry = trim($line);
+                    if ($entry === '' || $entry === './' || $entry === '../') continue;
+                    if (!$show_hidden && $entry[0] === '.') continue;
+                    if ($partial !== '' && stripos($entry, $partial) !== 0) continue;
+                    $matches[] = $entry;
+                }
+                usort($matches, 'strnatcasecmp');
+            }
+
+            echo json_encode([
+                'success' => true,
+                'dir' => $dir_prefix,
+                'matches' => $matches
             ], JSON_INVALID_UTF8_SUBSTITUTE);
             break;
 

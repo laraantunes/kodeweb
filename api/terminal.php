@@ -98,6 +98,77 @@ try {
             ], JSON_INVALID_UTF8_SUBSTITUTE);
             break;
 
+        case 'terminal_complete':
+            $terminal_id = $_POST['terminal_id'] ?? 'default';
+            $prefix = (string)($_POST['prefix'] ?? '');
+
+            if (!isset($_SESSION['terminal_cwd']) || !is_array($_SESSION['terminal_cwd'])) {
+                $_SESSION['terminal_cwd'] = [];
+            }
+            $base_cwd = $_SESSION['terminal_cwd'][$terminal_id] ?? WORKSPACE_ROOT;
+
+            $pos_fwd = strrpos($prefix, '/');
+            $pos_bwd = strrpos($prefix, '\\');
+            $last_sep = false;
+            if ($pos_fwd !== false && $pos_bwd !== false) {
+                $last_sep = max($pos_fwd, $pos_bwd);
+            } elseif ($pos_fwd !== false) {
+                $last_sep = $pos_fwd;
+            } elseif ($pos_bwd !== false) {
+                $last_sep = $pos_bwd;
+            }
+
+            if ($last_sep !== false) {
+                $dir_prefix = substr($prefix, 0, $last_sep + 1);
+                $sep = $prefix[$last_sep];
+                $partial = substr($prefix, $last_sep + 1);
+            } else {
+                $dir_prefix = '';
+                $sep = '/';
+                $partial = $prefix;
+            }
+
+            $is_win = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
+            if ($dir_prefix === '') {
+                $target_dir = $base_cwd;
+            } else {
+                $expanded = $dir_prefix;
+                if (!$is_win && strpos($expanded, '~/') === 0) {
+                    $home = getenv('HOME') ?: '';
+                    if ($home !== '') {
+                        $expanded = rtrim($home, '/') . '/' . substr($expanded, 2);
+                    }
+                }
+                $is_abs = ($expanded[0] === '/' || $expanded[0] === '\\' || ($is_win && preg_match('/^[A-Za-z]:[\\\\\/]/', $expanded)));
+                $target_dir = $is_abs
+                    ? $expanded
+                    : rtrim($base_cwd, '/\\') . DIRECTORY_SEPARATOR . $expanded;
+            }
+
+            $real_dir = @realpath($target_dir);
+            $matches = [];
+            if ($real_dir !== false && is_dir($real_dir)) {
+                $items = @scandir($real_dir);
+                if ($items !== false) {
+                    $show_hidden = ($partial !== '' && $partial[0] === '.');
+                    foreach ($items as $item) {
+                        if ($item === '.' || $item === '..') continue;
+                        if (!$show_hidden && $item[0] === '.') continue;
+                        if ($partial !== '' && stripos($item, $partial) !== 0) continue;
+                        $is_dir = @is_dir($real_dir . DIRECTORY_SEPARATOR . $item);
+                        $matches[] = $item . ($is_dir ? $sep : '');
+                    }
+                    usort($matches, 'strnatcasecmp');
+                }
+            }
+
+            echo json_encode([
+                'success' => true,
+                'dir' => $dir_prefix,
+                'matches' => $matches
+            ], JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+
         default:
             throw new Exception("Ação desconhecida ou não suportada neste módulo: $action");
     }

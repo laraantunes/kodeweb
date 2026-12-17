@@ -54,41 +54,7 @@ function initEventListeners() {
     document.getElementById('terminal-input').addEventListener('keydown', (e) => {
         if (e.key === 'Tab') {
             e.preventDefault();
-            const input = e.target;
-            const val = input.value;
-            const term = state.terminals[state.activeTerminalId];
-            if (!term || !term.autocompleteList) return;
-            
-            // split by space, respecting quotes if possible, but simple split is ok for basic use
-            const parts = val.split(' ');
-            const lastPart = parts.pop();
-            
-            if (lastPart) {
-                // Find all matches
-                const matches = term.autocompleteList.filter(item => item.toLowerCase().startsWith(lastPart.toLowerCase()));
-                
-                if (matches.length === 1) {
-                    parts.push(matches[0]);
-                    input.value = parts.join(' ');
-                } else if (matches.length > 1) {
-                    // Find common prefix
-                    let commonPrefix = matches[0];
-                    for (let i = 1; i < matches.length; i++) {
-                        let j = 0;
-                        while (j < commonPrefix.length && j < matches[i].length && commonPrefix[j].toLowerCase() === matches[i][j].toLowerCase()) {
-                            j++;
-                        }
-                        commonPrefix = commonPrefix.substring(0, j);
-                    }
-                    if (commonPrefix.length > lastPart.length) {
-                        parts.push(commonPrefix);
-                        input.value = parts.join(' ');
-                    } else {
-                        // Print options to console
-                        writeToTerminalConsole(matches.join('  '), 'output');
-                    }
-                }
-            }
+            handleTerminalTabComplete(e.target);
         } else if (e.key === 'Enter') {
             const input = e.target;
             const cmd = input.value;

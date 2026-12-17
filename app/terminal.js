@@ -104,6 +104,127 @@ async function executeTerminalCommand(cmd, termId = null) {
     }
 }
 
+function extractTerminalToken(beforeCursor) {
+    let i = 0;
+    let tokenStart = 0;
+    let openQuote = '';
+    while (i < beforeCursor.length) {
+        const ch = beforeCursor[i];
+        if (openQuote) {
+            if (ch === openQuote) openQuote = '';
+        } else if (ch === '"' || ch === "'") {
+            openQuote = ch;
+            if (i === 0 || /\s/.test(beforeCursor[i - 1])) {
+                tokenStart = i;
+            }
+        } else if (/\s/.test(ch)) {
+            tokenStart = i + 1;
+        }
+        i++;
+    }
+    const rawToken = beforeCursor.slice(tokenStart);
+    const quote = (openQuote && rawToken.startsWith(openQuote)) ? openQuote : '';
+    const token = quote ? rawToken.slice(1) : rawToken;
+    return { tokenStart, quote, token };
+}
+
+function formatTerminalCompletedToken(fullPath, quote, isExactFile) {
+    const needsQuote = Boolean(quote) || /\s/.test(fullPath);
+    if (!needsQuote) return fullPath;
+    const q = quote || '"';
+    return isExactFile ? `${q}${fullPath}${q}` : `${q}${fullPath}`;
+}
+
+async function handleTerminalTabComplete(input) {
+    const termId = state.activeTerminalId;
+    const term = state.terminals[termId];
+    if (!term || term.reconnect) return;
+
+    const val = input.value;
+    const cursorPos = typeof input.selectionStart === 'number' ? input.selectionStart : val.length;
+    const before = val.slice(0, cursorPos);
+    const after = val.slice(cursorPos);
+
+    const { tokenStart, quote, token } = extractTerminalToken(before);
+    const hasPathSep = token.includes('/') || token.includes('\\') || token.startsWith('~');
+    const seq = (term._completeSeq = (term._completeSeq || 0) + 1);
+
+    let dirPrefix = '';
+    let matches = [];
+
+    if (!hasPathSep && Array.isArray(term.autocompleteList) && term.autocompleteList.length > 0) {
+        const showHidden = token.startsWith('.');
+        const lower = token.toLowerCase();
+        matches = term.autocompleteList
+            .filter(item => {
+                if (!showHidden && item.startsWith('.')) return false;
+                return lower === '' || item.toLowerCase().startsWith(lower);
+            })
+            .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    } else {
+        try {
+            const formData = new FormData();
+            if (term.type === 'ssh') {
+                formData.append('action', 'ssh_terminal_complete');
+                formData.append('connection_id', term.connId);
+            } else {
+                formData.append('action', 'terminal_complete');
+            }
+            formData.append('terminal_id', termId);
+            formData.append('prefix', token);
+
+            const response = await fetch(getApiUrl(formData.get('action')), {
+                method: 'POST',
+                body: formData,
+                kwBackground: true
+            });
+            const data = await response.json();
+            if (term._completeSeq !== seq || input.value !== val) return;
+            if (!data.success || !Array.isArray(data.matches)) return;
+            dirPrefix = data.dir || '';
+            matches = data.matches;
+        } catch (err) {
+            return;
+        }
+    }
+
+    if (matches.length === 0) return;
+
+    const partial = token.slice(dirPrefix.length);
+    const replaceToken = (completedPath, isExactFile) => {
+        const formatted = formatTerminalCompletedToken(completedPath, quote, isExactFile);
+        const newBefore = before.slice(0, tokenStart) + formatted;
+        input.value = newBefore + after;
+        input.setSelectionRange(newBefore.length, newBefore.length);
+    };
+
+    if (matches.length === 1) {
+        const match = matches[0];
+        const isDir = match.endsWith('/') || match.endsWith('\\');
+        replaceToken(dirPrefix + match, !isDir);
+        return;
+    }
+
+    let commonPrefix = matches[0];
+    for (let i = 1; i < matches.length; i++) {
+        let j = 0;
+        while (
+            j < commonPrefix.length &&
+            j < matches[i].length &&
+            commonPrefix[j].toLowerCase() === matches[i][j].toLowerCase()
+        ) {
+            j++;
+        }
+        commonPrefix = commonPrefix.substring(0, j);
+    }
+
+    if (commonPrefix.length > partial.length) {
+        replaceToken(dirPrefix + commonPrefix, false);
+    } else {
+        writeToTerminalConsole(matches.join('  '), 'output', termId);
+    }
+}
+
 
 // 9. Multiple Terminals Management
 function createTerminalTab(cwd = '', type = 'local', connId = null, reconnect = false) {
