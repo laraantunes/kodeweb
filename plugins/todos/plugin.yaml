@@ -1,0 +1,9 @@
+name: TODO e FIXME
+icon: "📌"
+description: "Lista os TODO, FIXME, HACK e XXX do workspace ou de uma pasta, agrupados por arquivo, usando a busca no conteúdo da IDE. Clique para abrir na linha."
+version: 1.0.0
+creator: Laralabs
+js:
+  - js/todos.js
+css:
+  - css/todos.css

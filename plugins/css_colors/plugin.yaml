@@ -1,0 +1,7 @@
+name: Cores no CSS
+icon: "🎨"
+description: "Mostra a cor embaixo de #hex, rgb(), hsl() e var(--cor) em CSS, SCSS, HTML, Blade e Vue, e abre um seletor de cor com Alt+Shift+C para trocar a cor onde está o cursor."
+version: 1.0.0
+creator: Laralabs
+js:
+  - js/css_colors.js

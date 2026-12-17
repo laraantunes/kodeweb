@@ -1,0 +1,9 @@
+name: Caixa de ferramentas
+icon: "🧰"
+description: "Comandos na paleta (Ctrl+Shift+P) que agem na seleção ou no documento: Base64, URL, JSON, maiúsculas, slug, ordenar e tirar linhas repetidas, escapar HTML, UUID e data. Uma aba com JWT, hashes, testador de regex e conversor de timestamp."
+version: 1.0.0
+creator: Laralabs
+js:
+  - js/toolbox.js
+css:
+  - css/toolbox.css

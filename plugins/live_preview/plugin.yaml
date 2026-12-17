@@ -1,0 +1,9 @@
+name: Prévia ao vivo
+icon: "👁️"
+description: "Mostra a página ao lado do código em arquivos HTML, PHP, Blade e SVG. Recarrega ao salvar e, em HTML, enquanto você digita. Larguras de celular, tablet e tela cheia."
+version: 1.0.0
+creator: Laralabs
+js:
+  - js/live_preview.js
+css:
+  - css/live_preview.css

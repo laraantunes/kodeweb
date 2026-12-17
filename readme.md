@@ -39,6 +39,12 @@
     *   **🛠️ Artisan e rotas**: botões para os comandos do dia a dia (configuráveis), campo para qualquer comando e a lista de rotas com busca; clicar numa rota abre o controller no método.
     *   **✨ Formatar documento** (`Shift+Alt+F`): Prettier para JS, TS, CSS, HTML, JSON, Markdown e YAML (usa o `.prettierrc` do projeto) e o Pint ou php-cs-fixer do projeto para PHP; opcionalmente ao salvar.
     *   **🚀 Enviar alterados**: perfis com pasta do workspace, conexão FTP/SFTP e pasta no servidor; lista o que mudou desde o último envio ou desde um commit, para conferir e enviar.
+    *   **🔑 .env lado a lado**: compara o `.env` com o `.env.example` de cada projeto (faltando, sobrando, valor diferente), esconde os segredos e copia as chaves que faltam.
+    *   **📌 TODO e FIXME**: lista as marcações do workspace ou de uma pasta, agrupadas por arquivo; as marcações e o que ignorar são configuráveis.
+    *   **✂️ Snippets**: atalhos com Tab para PHP, Laravel, Livewire, Blade, JavaScript, HTML e CSS, editáveis em ⚙️ Configurar.
+    *   **🎨 Cores no CSS** (`Alt+Shift+C`): mostra a cor embaixo de `#hex`, `rgb()`, `hsl()` e `var(--cor)` e abre um seletor para trocar a cor do cursor.
+    *   **🧰 Caixa de ferramentas**: comandos na paleta para Base64, URL, JSON, maiúsculas, slug, ordenar e tirar linhas repetidas, escapar HTML, UUID e data; uma aba com JWT, hashes, testador de regex e timestamp.
+    *   **👁️ Prévia ao vivo** (`Ctrl+Alt+P`): a página ao lado do código em HTML, PHP, Blade e SVG, recarregando ao salvar (e enquanto digita, em HTML), com larguras de celular e tablet.
     *   **💻 Terminal Interativo** e **🐘 PHP Info**.
 *   **Criptografia AES-256-CBC**: Todas as senhas (bancos, FTP, SSH, Login) são salvas em sua máquina host de forma blindada, protegidas via chaves dinâmicas na pasta de conexões.
 
@@ -108,6 +114,8 @@ Basta abrir o menu `Opções` -> `Sobre` na interface e clicar em **Buscar Atual
 *   **Buscar no conteúdo dos arquivos**: `Ctrl + Shift + F`.
 *   **Paleta de comandos**: `Ctrl + Shift + P` / `Cmd + Shift + P`.
 *   **Formatar documento** (plugin): `Shift + Alt + F`.
+*   **Escolher cor no CSS** (plugin): `Alt + Shift + C`.
+*   **Prévia ao vivo** (plugin): `Ctrl + Alt + P`.
 *   **Reabrir a última aba fechada**: `Alt + Shift + T`.
 *   **Rodar SQL**: `Ctrl + Enter` (dentro da tela de Consulta Customizada do DB Explorer).
 *   **Alternar painel lateral**: `Ctrl + B` ou arraste a barra de expansão.

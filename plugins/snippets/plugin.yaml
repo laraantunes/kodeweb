@@ -1,0 +1,7 @@
+name: Snippets
+icon: "✂️"
+description: "Trechos prontos para PHP/Laravel, Blade, Livewire, JS, HTML e CSS: digite o nome e aperte Tab (ou escolha na lista do autocompletar). Os trechos são editáveis em Configurar."
+version: 1.0.0
+creator: Laralabs
+js:
+  - js/snippets.js

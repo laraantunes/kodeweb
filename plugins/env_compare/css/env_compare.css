@@ -1,0 +1,22 @@
+.kwenv-summary { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.kwenv-summary .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.kwenv-note { margin: 10px 12px 0; padding: 8px 10px; border-radius: 4px; background: var(--bg-secondary); color: var(--text-muted); font-size: 12px; }
+.kwenv-table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+.kwenv-table th { position: sticky; top: 0; background: var(--bg-secondary); text-align: left; padding: 7px 10px; color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--border-color); }
+.kwenv-table th:nth-child(1) { width: 26%; } .kwenv-table th:nth-child(4) { width: 130px; }
+.kwenv-table td { padding: 6px 10px; border-bottom: 1px solid rgba(255, 255, 255, .04); vertical-align: top; word-break: break-all; }
+.kwenv-key { font-family: 'Fira Code', monospace; color: var(--text-active); }
+.kwenv-val { font-family: 'Fira Code', monospace; cursor: pointer; }
+.kwenv-val:hover { background: rgba(255, 255, 255, .04); }
+.kwenv-none, .kwenv-empty { color: var(--text-muted); font-style: italic; }
+.kwenv-secret .kwenv-real { display: none; }
+.kwenv-secret.shown .kwenv-real { display: inline; }
+.kwenv-secret.shown .kwenv-mask { display: none; }
+.kwenv-mask { color: var(--text-muted); letter-spacing: 2px; }
+.kwenv-status { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--text-muted); }
+.kwenv-missing .kwenv-status { color: #ff8fb0; }
+.kwenv-extra .kwenv-status { color: #8cc8ff; }
+.kwenv-diff .kwenv-status { color: #ffc75e; }
+.kwenv-missing td:first-child { box-shadow: inset 3px 0 #ff0055; }
+.kwenv-extra td:first-child { box-shadow: inset 3px 0 #3aa0ff; }
+.kwenv-diff td:first-child { box-shadow: inset 3px 0 #ffb020; }
