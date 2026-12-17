@@ -1884,3 +1884,9 @@ body {
     .plugin-item-missing, .plugin-item-notes, .plugin-item-config-btn, .plugin-item-config { margin-left: 0; }
 }
 .ace_editor .kw-lint-line { position: absolute; background: rgba(255, 0, 85, .16); border-bottom: 1px dashed rgba(255, 0, 85, .7); }
+
+/* Opções: the tab content takes the space left between the tabs and "Fechar", scrolling inside */
+#modal-options .modal-content > [id^="options-"][id$="-view"] { min-height: 0; overflow-y: auto; }
+#modal-options .options-view-fill { display: flex; flex-direction: column; flex: 1; overflow: hidden !important; }
+#modal-options .options-plugins-list { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
+#modal-options .options-plugins-list > * { flex-shrink: 0; }
