@@ -22,6 +22,7 @@
 <script src="<?= kw_asset('app/modals.js') ?>"></script>
 <script src="<?= kw_asset('app/mobile.js') ?>"></script>
 <script src="<?= kw_asset('app/share.js') ?>"></script>
+<script src="<?= kw_asset('app/desktop.js') ?>"></script>
 <script src="<?= kw_asset('app/init.js') ?>"></script>
 <script src="<?= kw_asset('app/plugins.js') ?>"></script>
 <?php

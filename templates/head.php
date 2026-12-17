@@ -25,7 +25,7 @@
         const CURRENT_USERNAME = <?= json_encode($current_username) ?>;
         const EDITOR_THEME = <?= json_encode($editor_theme) ?>;
         window.EDITOR_PREFS = <?= json_encode((object)($editor_prefs ?? [])) ?>;
-        const APP_VERSION = <?= json_encode($app_version ?? 'v3.9.0') ?>;
+        const APP_VERSION = <?= json_encode($app_version ?? 'v3.10.0') ?>;
         // Active plugins and their settings (Opções › Plugins), read by app/plugins.js.
         window.KW_PLUGINS = <?= json_encode(array_map(function ($p) { return ['folder' => $p['folder'], 'name' => $p['name'] ?? $p['folder']]; }, $active_plugins ?? []), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
         window.KW_PLUGIN_SETTINGS = <?= json_encode((object)array_intersect_key($all_plugin_settings ?? [], array_flip(array_column($active_plugins ?? [], 'folder'))), JSON_HEX_TAG | JSON_HEX_AMP) ?>;

@@ -51,7 +51,9 @@ function saveTabsState() {
                 isPdf: t.isPdf || false,
                 isLocal: t.isLocal || false,
                 isNew: t.isNew || false,
-                isDirty: t.isDirty || false
+                isDirty: t.isDirty || false,
+                readOnly: t.readOnly || undefined,
+                desktopPath: (t.fileHandle && t.fileHandle.desktopPath) || undefined
             });
         });
         try {
@@ -81,7 +83,8 @@ async function restoreTabsState() {
                 } else if (t.isLocal) {
                     const content = localStorage.getItem('kodeweb_dirty_' + t.path);
                     if (content !== null) {
-                        openLocalFile({ name: t.name, type: 'text/plain' }, content, t.path, null, t.isDirty !== false);
+                        const handle = t.desktopPath && typeof desktopFileHandle === 'function' ? desktopFileHandle(t.desktopPath, t.name) : null;
+                        openLocalFile({ name: t.name, type: 'text/plain' }, content, t.path, handle, t.isDirty !== false, !!t.readOnly);
                     }
                 } else if (t.isNew) {
                     state.openTabs[t.path] = {
@@ -169,6 +172,7 @@ function initFileHandler() {
                 return;
             }
             state.launchedViaFileHandler = true;
+            await window.__kwTabsReady; // the saved tabs come back first
             for (const fileHandle of launchParams.files) {
                 try {
                     if (fileHandle.kind && fileHandle.kind !== 'file') continue;
@@ -205,6 +209,7 @@ function initFileHandler() {
                         state.launchedViaFileHandler = true;
                         const clearTx = db.transaction('pending_files', 'readwrite');
                         clearTx.objectStore('pending_files').clear();
+                        await window.__kwTabsReady;
                         for (const fileHandle of handles) {
                             try {
                                 await processLocalFileHandle(fileHandle);
@@ -219,119 +224,112 @@ function initFileHandler() {
     }
 }
 
-async function processLocalFileHandle(fileHandle) {
-    if (!state.openingLocalFiles) state.openingLocalFiles = new Set();
-    const lockKey = fileHandle.name || 'unknown';
-    if (state.openingLocalFiles.has(lockKey)) {
-        return;
-    }
-    state.openingLocalFiles.add(lockKey);
-
-    try {
-        // Check if this exact FileSystemFileHandle is already open in a tab
-        for (const existingPath of Object.keys(state.openTabs)) {
-            const existingTab = state.openTabs[existingPath];
-            if (existingTab && existingTab.fileHandle && typeof existingTab.fileHandle.isSameEntry === 'function') {
-                try {
-                    if (await existingTab.fileHandle.isSameEntry(fileHandle)) {
-                        activateTab(existingPath);
-                        return;
-                    }
-                } catch (e) {}
-            }
-        }
-
-        // Request read permission if needed (e.g. when restored from IndexedDB after login)
-        if (typeof fileHandle.queryPermission === 'function') {
-            try {
-                let perm = await fileHandle.queryPermission({ mode: 'read' });
-                if (perm !== 'granted' && typeof fileHandle.requestPermission === 'function') {
-                    perm = await fileHandle.requestPermission({ mode: 'read' });
-                }
-            } catch (e) {}
-        }
-
-        const file = await fileHandle.getFile();
-
-        // Check if there is any existing local tab with the same file name
-        for (const existingPath of Object.keys(state.openTabs)) {
-            const existingTab = state.openTabs[existingPath];
-            if (existingTab && existingTab.isLocal && existingTab.name === file.name) {
-                existingTab.fileHandle = fileHandle;
-                if (!existingTab.isImage && !existingTab.isPdf && existingTab.session) {
-                    const textContent = await file.text();
-                    existingTab.session.setValue(textContent);
-                    existingTab.session.getUndoManager().markClean();
-                    existingTab.isDirty = false;
-                    try {
-                        localStorage.setItem('kodeweb_dirty_' + existingPath, textContent);
-                    } catch (e) {}
-                    updateTabUI(existingPath);
-                }
-                activateTab(existingPath);
-                saveTabsState();
-                return;
-            }
-        }
-
-        await readAndOpenLocalFile(file, fileHandle);
-    } finally {
-        state.openingLocalFiles.delete(lockKey);
-    }
+/** Opens one local file at a time, so two launches never race for the same tab. */
+function processLocalFileHandle(fileHandle) {
+    const run = () => openLocalFileHandle(fileHandle);
+    const result = (processLocalFileHandle.queue || Promise.resolve()).then(run, run);
+    processLocalFileHandle.queue = result.catch(() => {});
+    return result;
 }
 
-function readAndOpenLocalFile(file, fileHandle = null) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        const ext = file.name.split('.').pop().toLowerCase();
-        const isImg = (file.type && file.type.startsWith('image/') && ext !== 'svg') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp'].includes(ext);
-        const isPdf = file.type === 'application/pdf' || ext === 'pdf';
-        reader.onload = (event) => {
-            try {
-                const content = event.target.result;
-                openLocalFile(file, content, null, fileHandle);
-                resolve();
-            } catch (err) {
-                reject(err);
+async function openLocalFileHandle(fileHandle) {
+    // Request read permission if needed (e.g. when restored from IndexedDB after login)
+    if (typeof fileHandle.queryPermission === 'function') {
+        try {
+            const perm = await fileHandle.queryPermission({ mode: 'read' });
+            if (perm !== 'granted' && typeof fileHandle.requestPermission === 'function') {
+                await fileHandle.requestPermission({ mode: 'read' });
             }
-        };
-        reader.onerror = (err) => reject(err);
-        if (isImg || isPdf) {
-            reader.readAsDataURL(file);
-        } else {
-            reader.readAsText(file);
-        }
-    });
-}
+        } catch (e) {}
+    }
 
-function openLocalFile(file, content, overridePath = null, fileHandle = null, initialDirty = null) {
-    const name = file.name;
-
-    // Deduplicate against any already-open local tab with the same file name
+    // Only the same file on disk reuses a tab: the name alone is not enough (index.php is everywhere).
     for (const existingPath of Object.keys(state.openTabs)) {
         const existingTab = state.openTabs[existingPath];
-        if (existingTab && existingTab.isLocal && existingTab.name === name) {
+        if (!existingTab || !existingTab.fileHandle || typeof existingTab.fileHandle.isSameEntry !== 'function') continue;
+        let same = false;
+        try { same = await existingTab.fileHandle.isSameEntry(fileHandle); } catch (e) {}
+        if (!same) continue;
+        // Pick up what changed on disk, but never over unsaved changes
+        if (existingTab.session && !existingTab.isDirty) {
+            const { text } = await readLocalText(await fileHandle.getFile());
+            if (!existingTab.isDirty && existingTab.session.getValue() !== text) {
+                existingTab.session.setValue(text);
+                existingTab.session.getUndoManager().markClean();
+                try { localStorage.setItem('kodeweb_dirty_' + existingPath, text); } catch (e) {}
+            }
+        }
+        activateTab(existingPath);
+        return;
+    }
+
+    await readAndOpenLocalFile(await fileHandle.getFile(), fileHandle);
+}
+
+/** Text of a local file. Not UTF-8 = read-only, since saving as UTF-8 would corrupt it. */
+async function readLocalText(file) {
+    const bytes = await file.arrayBuffer();
+    try {
+        return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes), readOnly: false };
+    } catch (e) {
+        return { text: new TextDecoder('windows-1252').decode(bytes), readOnly: true };
+    }
+}
+
+async function readAndOpenLocalFile(file, fileHandle = null) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    const isImg = (file.type && file.type.startsWith('image/') && ext !== 'svg') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp'].includes(ext);
+    const isPdf = file.type === 'application/pdf' || ext === 'pdf';
+    if (isImg || isPdf) {
+        const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(file);
+        });
+        openLocalFile(file, dataUrl, null, fileHandle);
+        return;
+    }
+    const { text, readOnly } = await readLocalText(file);
+    openLocalFile(file, text, null, fileHandle, null, readOnly);
+    if (readOnly) showToast(`“${file.name}” não está em UTF-8: aberto só para leitura, para não corromper o arquivo.`, 'error');
+}
+
+/** Free tab path for a local file: local://index.php, local://2/index.php, ... */
+function localTabPath(name) {
+    let path = 'local://' + name;
+    for (let n = 2; state.openTabs[path] || localStorage.getItem('kodeweb_dirty_' + path) !== null; n++) {
+        path = 'local://' + n + '/' + name;
+    }
+    return path;
+}
+
+function openLocalFile(file, content, overridePath = null, fileHandle = null, initialDirty = null, readOnly = false) {
+    const name = file.name;
+
+    if (overridePath) {
+        if (state.openTabs[overridePath]) return; // restoring a tab that is already there
+    } else {
+        // A tab that lost its link to the disk (page reload) is the same file only if the text matches
+        for (const existingPath of Object.keys(state.openTabs)) {
+            const existingTab = state.openTabs[existingPath];
+            if (!existingTab || !existingTab.isLocal || existingTab.isSpecial || existingTab.name !== name || existingTab.fileHandle) continue;
+            const current = existingTab.session ? existingTab.session.getValue() : existingTab.localDataUrl;
+            if (current !== content) continue;
             if (fileHandle) {
                 existingTab.fileHandle = fileHandle;
-                if (existingTab.session && typeof content === 'string') {
-                    existingTab.session.setValue(content);
+                if (existingTab.session) {
                     existingTab.session.getUndoManager().markClean();
                     existingTab.isDirty = false;
-                    try {
-                        localStorage.setItem('kodeweb_dirty_' + existingPath, content);
-                    } catch (e) {}
                     updateTabUI(existingPath);
                 }
-                activateTab(existingPath);
-                saveTabsState();
-            } else if (!state.launchedViaFileHandler) {
-                activateTab(existingPath);
             }
+            activateTab(existingPath);
             return;
         }
     }
 
-    const path = overridePath || ('local://' + name);
+    const path = overridePath || localTabPath(name);
     
     const ext = name.split('.').pop().toLowerCase();
     const isImg = (file.type ? (file.type.startsWith('image/') && ext !== 'svg') : ['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp'].includes(ext)) && (typeof content === 'string' && content.startsWith('data:image/'));
@@ -358,7 +356,7 @@ function openLocalFile(file, content, overridePath = null, fileHandle = null, in
     const session = ace.createEditSession(content, mode);
     session.setUndoManager(new ace.UndoManager());
     
-    const isDirty = initialDirty !== null ? initialDirty : !fileHandle;
+    const isDirty = initialDirty !== null ? initialDirty : (!fileHandle && !readOnly);
 
     state.openTabs[path] = {
         path: path,
@@ -367,6 +365,7 @@ function openLocalFile(file, content, overridePath = null, fileHandle = null, in
         isImage: false,
         isDirty: isDirty,
         isLocal: true,
+        readOnly: readOnly,
         fileHandle: fileHandle || null
     };
     

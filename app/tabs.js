@@ -122,7 +122,8 @@ function createTabUI(path, name) {
     const tab = document.createElement('div');
     tab.className = 'tab';
     tab.dataset.path = path;
-    tab.title = path;
+    const opened = state.openTabs[path];
+    tab.title = (opened && opened.fileHandle && opened.fileHandle.desktopPath) || path;
     tab.draggable = true;
     
     tab.addEventListener('dragstart', (e) => {
@@ -449,6 +450,11 @@ async function saveActiveFile(force = false) {
         return;
     }
     
+    if (tab.isLocal && tab.readOnly && !tab.isSpecial) {
+        showToast('Este arquivo não está em UTF-8 e foi aberto só para leitura.', 'error');
+        return;
+    }
+
     if (tab.isLocal) {
         if (tab.fileHandle && typeof tab.fileHandle.createWritable === 'function') {
             try {
@@ -465,6 +471,10 @@ async function saveActiveFile(force = false) {
                 return;
             } catch (err) {
                 if (err && err.name === 'AbortError') return;
+                if (tab.fileHandle.desktopPath) {
+                    showToast('Não foi possível salvar: ' + err.message, 'error');
+                    return;
+                }
                 console.warn("Falha ao gravar diretamente no arquivo local, usando alternativa:", err);
             }
         }
@@ -641,6 +651,7 @@ function updateBreadcrumb(path) {
         const item = document.createElement('span');
         item.className = 'breadcrumb-item';
         item.textContent = tabInfo.name;
+        if (tabInfo.fileHandle && tabInfo.fileHandle.desktopPath) item.title = tabInfo.fileHandle.desktopPath;
         breadcrumb.appendChild(item);
     } else {
 
@@ -740,6 +751,7 @@ async function reloadTabFromDisk(path) {
 
 // Warn before leaving the page with unsaved tabs (drafts are kept, but the warning avoids surprises).
 window.addEventListener('beforeunload', (e) => {
+    if (window.__kwSwitchingWorkspace) return; // local and new tabs are kept for when this workspace comes back
     const hasDirty = Object.values(state.openTabs || {}).some(t => t && t.isDirty && !t.isSpecial);
     if (hasDirty) {
         e.preventDefault();
