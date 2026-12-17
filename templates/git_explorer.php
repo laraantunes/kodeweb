@@ -61,11 +61,17 @@
             
         </div>
         
-        <!-- Right Column: Git Log / Output -->
-        <div style="flex: 1; display: flex; flex-direction: column;">
-            <h4 style="margin: 0 0 10px 0; font-size: 14px;">Histórico (Log)</h4>
-            <pre id="git-log-output" style="flex: 1; margin: 0; background: var(--bg-dark); border: 1px solid var(--border-color); border-radius: 4px; padding: 10px; font-family: monospace; font-size: 12px; color: var(--text-muted); overflow-y: auto; white-space: pre-wrap; word-wrap: break-word;">
-            </pre>
+        <!-- Right Column: commit history -->
+        <div class="git-history" style="flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0;">
+            <div class="git-history-head">
+                <h4 style="margin: 0; font-size: 14px;">Histórico</h4>
+                <input type="search" id="git-log-search" class="form-input" placeholder="Buscar na mensagem…" autocomplete="off">
+                <select id="git-log-scope" class="form-input" title="Quais commits mostrar">
+                    <option value="current">Branch atual</option>
+                    <option value="all">Todas as branches</option>
+                </select>
+            </div>
+            <div id="git-log-list" class="git-log-list"></div>
         </div>
 
     </div>

@@ -192,14 +192,8 @@ function utf8ToBase64(text) {
     return btoa(bin);
 }
 
-async function openGitSideBySide(repo, file, staged) {
-    let data;
-    try {
-        data = await gitPost('git_file_versions', { repo, file, staged: staged ? '1' : '0' });
-    } catch (err) {
-        showToast(err.message, 'error');
-        return;
-    }
+// The diff modal is shared by the working-tree diff (with hunk staging) and the history (read-only).
+function ensureGitDiffModal() {
     let modal = document.getElementById('modal-git-diff');
     if (!modal) {
         modal = document.createElement('div');
@@ -217,39 +211,37 @@ async function openGitSideBySide(repo, file, staged) {
         document.body.appendChild(modal);
         modal.addEventListener('click', (e) => { if (e.target === modal) closeModal('modal-git-diff'); });
     }
-    document.getElementById('git-diff-title').textContent = file;
-    document.getElementById('git-diff-sub').textContent = staged ? 'No stage: último commit (esquerda) × stage (direita)' : 'Fora do stage: stage (esquerda) × arquivo (direita)';
-    document.getElementById('git-diff-unified-btn').onclick = () => { closeModal('modal-git-diff'); openGitDiff(repo, file); };
+    return modal;
+}
+
+// Opens the modal and fills it with the hunks of old × new. hunkButton(diff, hunk) may return a
+// button for the hunk header. Returns the diff, or null when there was nothing to draw.
+function showGitSideBySide({ title, subtitle, oldText, newText, binary, onUnified, hunkButton }) {
+    const modal = ensureGitDiffModal();
+    document.getElementById('git-diff-title').textContent = title;
+    document.getElementById('git-diff-sub').textContent = subtitle || '';
+    const unifiedBtn = document.getElementById('git-diff-unified-btn');
+    unifiedBtn.style.display = onUnified ? '' : 'none';
+    unifiedBtn.onclick = onUnified ? () => { closeModal('modal-git-diff'); onUnified(); } : null;
     const body = document.getElementById('git-diff-body');
     body.innerHTML = '';
     modal.classList.add('active');
 
-    if (data.binary) {
+    if (binary) {
         body.innerHTML = '<div style="padding:20px;color:var(--text-muted);">Arquivo binário: não há diff de texto.</div>';
-        return;
+        return null;
     }
-    const diff = diffHunks(data.old, data.new);
+    const diff = diffHunks(oldText, newText);
     if (!diff.hunks.length) {
         body.innerHTML = '<div style="padding:20px;color:var(--text-muted);">Sem diferenças de conteúdo (pode ser só permissão ou fim de linha).</div>';
-        return;
+        return null;
     }
-    const canPartial = data.tracked; // a new file is staged whole
-    diff.hunks.forEach((h, idx) => {
+    diff.hunks.forEach((h) => {
         const head = document.createElement('div');
         head.className = 'git-hunk-head';
         head.innerHTML = `<span>@@ -${h.oldStart},${h.oldCount} +${h.newStart},${h.newCount} @@</span>`;
-        if (canPartial) {
-            const btn = document.createElement('button');
-            btn.className = 'btn btn-sm' + (staged ? '' : ' btn-primary');
-            btn.textContent = staged ? '➖ Tirar trecho do stage' : '➕ Adicionar trecho ao stage';
-            btn.onclick = async () => {
-                btn.disabled = true;
-                const r = await gitDo(repo, 'apply_patch', { patch_b64: utf8ToBase64(hunkPatch(file, diff, h)), reverse: staged ? '1' : '0' }, staged ? 'Trecho tirado do stage.' : 'Trecho adicionado ao stage.');
-                if (r) openGitSideBySide(repo, file, staged);
-                else btn.disabled = false;
-            };
-            head.appendChild(btn);
-        }
+        const btn = hunkButton ? hunkButton(diff, h) : null;
+        if (btn) head.appendChild(btn);
         body.appendChild(head);
         const table = document.createElement('table');
         table.className = 'git-sbs';
@@ -275,11 +267,43 @@ async function openGitSideBySide(repo, file, staged) {
         }
         body.appendChild(table);
     });
-    if (!canPartial) {
+    return diff;
+}
+
+async function openGitSideBySide(repo, file, staged) {
+    let data;
+    try {
+        data = await gitPost('git_file_versions', { repo, file, staged: staged ? '1' : '0' });
+    } catch (err) {
+        showToast(err.message, 'error');
+        return;
+    }
+    const canPartial = data.tracked; // a new file is staged whole
+    const diff = showGitSideBySide({
+        title: file,
+        subtitle: staged ? 'No stage: último commit (esquerda) × stage (direita)' : 'Fora do stage: stage (esquerda) × arquivo (direita)',
+        oldText: data.old,
+        newText: data.new,
+        binary: data.binary,
+        onUnified: () => openGitDiff(repo, file),
+        hunkButton: canPartial ? (d, h) => {
+            const btn = document.createElement('button');
+            btn.className = 'btn btn-sm' + (staged ? '' : ' btn-primary');
+            btn.textContent = staged ? '➖ Tirar trecho do stage' : '➕ Adicionar trecho ao stage';
+            btn.onclick = async () => {
+                btn.disabled = true;
+                const r = await gitDo(repo, 'apply_patch', { patch_b64: utf8ToBase64(hunkPatch(file, d, h)), reverse: staged ? '1' : '0' }, staged ? 'Trecho tirado do stage.' : 'Trecho adicionado ao stage.');
+                if (r) openGitSideBySide(repo, file, staged);
+                else btn.disabled = false;
+            };
+            return btn;
+        } : null,
+    });
+    if (diff && !canPartial) {
         const note = document.createElement('div');
         note.style.cssText = 'padding:10px;color:var(--text-muted);font-family:inherit;';
         note.textContent = 'Arquivo novo: use o ➕ da lista para adicioná-lo inteiro ao stage.';
-        body.appendChild(note);
+        document.getElementById('git-diff-body').appendChild(note);
     }
 }
 

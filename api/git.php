@@ -53,6 +53,22 @@ function git_repo_for_file($relativeFile) {
     throw new Exception("Este arquivo não está em um repositório Git do workspace.");
 }
 
+/** A commit id typed by the client: hex only, so it can never be read as an option. */
+function git_commit_id($hash) {
+    $hash = strtolower(trim((string)$hash));
+    if (!preg_match('/^[0-9a-f]{4,40}$/', $hash)) throw new Exception("Commit inválido.");
+    return $hash;
+}
+
+/** A path inside the repository, as git prints it (never absolute, never "..", never an option). */
+function git_rel_file($file) {
+    $file = str_replace('\\', '/', (string)$file);
+    if ($file === '' || $file[0] === '/' || $file[0] === '-' || preg_match('#(^|/)\.\.(/|$)#', $file) || preg_match('/^[A-Za-z]:/', $file)) {
+        throw new Exception("Arquivo inválido.");
+    }
+    return $file;
+}
+
 function git_null_redirect() {
     return strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? ' 2>NUL' : ' 2>/dev/null';
 }
@@ -131,16 +147,6 @@ try {
                 }
             }
             
-            // Tree
-            $tree_raw = shell_exec("cd " . escapeshellarg($repo) . " && git log --graph --oneline --all -n 30 2>&1");
-            $tree = [];
-            if ($tree_raw) {
-                $lines = explode("\n", rtrim($tree_raw));
-                foreach($lines as $line) {
-                    $tree[] = $line; // shown with textContent in the UI
-                }
-            }
-            
             echo json_encode([
                 'success' => true,
                 'branch' => $branch,
@@ -148,10 +154,150 @@ try {
                 'behind' => $behind,
                 'staged' => $staged,
                 'unstaged' => $unstaged,
-                'tree' => $tree
             ]);
             break;
             
+        case 'git_log':
+            // Commits for the history list: one record per commit, fields split by \x1f, records by \x1e.
+            $repo = git_repo_path($_POST['repo'] ?? '');
+            $limit = max(1, min(200, (int)($_POST['limit'] ?? 60)));
+            $skip = max(0, (int)($_POST['skip'] ?? 0));
+            $args = "log --topo-order --format=%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e"
+                . " -n " . ($limit + 1) . " --skip=" . $skip;
+            if (($_POST['all'] ?? '') === '1') $args .= " --all";
+            // On Windows escapeshellarg() turns quotes, % and ! into spaces: drop them from the search.
+            $search = trim(str_replace(['"', '%', '!', "\n", "\r"], ' ', (string)($_POST['search'] ?? '')));
+            if ($search !== '') {
+                // Message only: git AND-s --grep with --author, so both cannot be searched at once.
+                $args .= " -i -F --grep=" . escapeshellarg($search);
+            }
+            [$out, $code] = git_run($repo, $args);
+            if ($code !== 0) {
+                // An empty repository has no HEAD yet: that is an empty history, not an error.
+                if (stripos($out, 'does not have any commits') !== false || stripos($out, 'bad default revision') !== false) {
+                    echo json_encode(['success' => true, 'commits' => [], 'has_more' => false]);
+                    break;
+                }
+                throw new Exception(trim($out) ?: "Não foi possível ler o histórico.");
+            }
+            $commits = [];
+            foreach (explode("\x1e", $out) as $rec) {
+                $rec = trim($rec, "\r\n");
+                if ($rec === '') continue;
+                $f = explode("\x1f", $rec);
+                if (count($f) < 8) continue;
+                $commits[] = [
+                    'hash' => $f[0],
+                    'short' => $f[1],
+                    'parents' => $f[2] === '' ? [] : explode(' ', $f[2]),
+                    'author' => $f[3],
+                    'email' => $f[4],
+                    'time' => (int)$f[5],
+                    'refs' => $f[6] === '' ? [] : array_map('trim', explode(',', $f[6])),
+                    'subject' => $f[7],
+                ];
+            }
+            $hasMore = count($commits) > $limit;
+            if ($hasMore) array_pop($commits);
+            [$head] = git_run($repo, "rev-parse HEAD");
+            echo json_encode([
+                'success' => true,
+                'commits' => $commits,
+                'has_more' => $hasMore,
+                'head' => preg_match('/^[0-9a-f]{40}$/', trim($head)) ? trim($head) : null,
+                'filtered' => $search !== '',
+            ]);
+            break;
+
+        case 'git_commit_show':
+            // Full message and changed files (with +/- counts) of one commit.
+            $repo = git_repo_path($_POST['repo'] ?? '');
+            $hash = git_commit_id($_POST['hash'] ?? '');
+            [$meta, $code] = git_run($repo, "show -s --format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ct%x1f%B " . $hash);
+            if ($code !== 0) throw new Exception(trim($meta) ?: "Commit não encontrado.");
+            $m = explode("\x1f", $meta, 8);
+            $full = $m[0];
+            $parents = $m[1] === '' ? [] : explode(' ', $m[1]);
+            // Changes against the first parent (a merge shows what it brought into the branch).
+            $base = $parents ? $parents[0] : null;
+            $range = $base ? escapeshellarg($base) . " " . $full : "--root " . $full;
+            [$ns] = git_run($repo, "diff-tree -r -M --no-commit-id -z --name-status " . $range);
+            [$num] = git_run($repo, "diff-tree -r -M --no-commit-id -z --numstat " . $range);
+            $files = [];
+            $parts = explode("\0", rtrim($ns, "\0"));
+            for ($i = 0; $i < count($parts); $i++) {
+                $st = $parts[$i];
+                if ($st === '') continue;
+                $sc = $st[0];
+                if ($sc === 'R' || $sc === 'C') {
+                    $files[] = ['status' => $sc, 'old_file' => $parts[$i + 1] ?? '', 'file' => $parts[$i + 2] ?? '', 'add' => null, 'del' => null];
+                    $i += 2;
+                } else {
+                    $files[] = ['status' => $sc, 'old_file' => $parts[$i + 1] ?? '', 'file' => $parts[$i + 1] ?? '', 'add' => null, 'del' => null];
+                    $i += 1;
+                }
+            }
+            // numstat -z: "add\tdel\tpath\0", or "add\tdel\t\0old\0new\0" for renames.
+            $stats = [];
+            $np = explode("\0", $num);
+            for ($i = 0; $i < count($np); $i++) {
+                if (!preg_match('/^(-|\d+)\t(-|\d+)\t(.*)$/s', $np[$i], $mm)) continue;
+                $path = $mm[3];
+                if ($path === '') { $path = $np[$i + 2] ?? ''; $i += 2; }
+                $stats[$path] = [$mm[1] === '-' ? null : (int)$mm[1], $mm[2] === '-' ? null : (int)$mm[2], $mm[1] === '-'];
+            }
+            foreach ($files as &$f) {
+                if (isset($stats[$f['file']])) {
+                    [$f['add'], $f['del'], $f['binary']] = $stats[$f['file']];
+                }
+            }
+            unset($f);
+            [$branches] = git_run($repo, "branch -a --contains " . $full . " --format=%(refname)");
+            echo json_encode([
+                'success' => true,
+                'hash' => $full,
+                'parents' => $parents,
+                'author' => $m[2],
+                'email' => $m[3],
+                'time' => (int)$m[4],
+                'committer' => $m[5],
+                'commit_time' => (int)$m[6],
+                'message' => rtrim($m[7] ?? ''),
+                'files' => $files,
+                // Full ref names, so "origin/HEAD" (short name "origin") can be left out.
+                'branches' => array_values(array_map(function ($b) {
+                    return preg_replace('#^refs/(heads|remotes)/#', '', $b);
+                }, array_filter(array_map('trim', explode("\n", $branches)), function ($b) {
+                    return strpos($b, 'refs/') === 0 && substr($b, -5) !== '/HEAD';
+                }))),
+            ]);
+            break;
+
+        case 'git_commit_file':
+            // A file before (first parent) and after one commit, for the side-by-side diff.
+            $repo = git_repo_path($_POST['repo'] ?? '');
+            $hash = git_commit_id($_POST['hash'] ?? '');
+            $file = git_rel_file($_POST['file'] ?? '');
+            $oldFile = ($_POST['old_file'] ?? '') !== '' ? git_rel_file($_POST['old_file']) : $file;
+            [$parents] = git_run($repo, "rev-list --parents -n 1 " . $hash);
+            $p = preg_split('/\s+/', trim($parents));
+            $parent = $p[1] ?? null;
+            $old = '';
+            if ($parent) {
+                [$old, $ok] = git_show_raw($repo, $parent . ':' . $oldFile);
+                if (!$ok) $old = '';
+            }
+            [$new, $ok] = git_show_raw($repo, $hash . ':' . $file);
+            if (!$ok) $new = '';
+            $binary = strpos(substr($old, 0, 8000), "\0") !== false || strpos(substr($new, 0, 8000), "\0") !== false;
+            echo json_encode([
+                'success' => true,
+                'old' => $binary ? '' : $old,
+                'new' => $binary ? '' : $new,
+                'binary' => $binary,
+            ]);
+            break;
+
         case 'git_branches':
             $repo = git_repo_path($_POST['repo'] ?? '');
             [$out] = git_run($repo, "branch --format=%(refname:short)");

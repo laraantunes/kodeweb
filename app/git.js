@@ -33,7 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 document.getElementById('git-current-branch').style.display = 'none';
                 document.getElementById('git-sync-status').style.display = 'none';
-                document.getElementById('git-log-output').textContent = '';
+                resetGitLog();
                 document.getElementById('git-staged-files').innerHTML = '';
                 document.getElementById('git-unstaged-files').innerHTML = '';
             }
@@ -104,7 +104,6 @@ async function loadGitRepositories() {
 async function loadGitStatus(repoPath) {
     const branchEl = document.getElementById('git-current-branch');
     const syncStatusEl = document.getElementById('git-sync-status');
-    const logEl = document.getElementById('git-log-output');
     const stagedEl = document.getElementById('git-staged-files');
     const unstagedEl = document.getElementById('git-unstaged-files');
     
@@ -132,7 +131,7 @@ async function loadGitStatus(repoPath) {
             if (data.behind > 0) syncText.push(`⬇️ ${data.behind} (Behind)`);
             syncStatusEl.textContent = syncText.length > 0 ? `[${syncText.join(' ')}]` : '✔️ Sincronizado';
             
-            logEl.textContent = data.tree.join('\n');
+            loadGitLog(repoPath);
             
             // Render Unstaged
             if (data.unstaged.length === 0) {
