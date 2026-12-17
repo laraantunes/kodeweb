@@ -120,6 +120,7 @@ function renderContentSearch(data) {
 }
 
 async function openSearchResult(path, name, line, column) {
+    path = normalizeTabPath(path);
     await openFile(path, name);
     // openFile may still be loading the content; wait until the tab is active.
     for (let i = 0; i < 40 && state.activeTabPath !== path; i++) {

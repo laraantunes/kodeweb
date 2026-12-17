@@ -99,8 +99,9 @@ async function restoreTabsState() {
                     await openFile(t.path, t.name);
                 }
             }
-            if (!state.launchedViaFileHandler && saved.active && state.openTabs[saved.active]) {
-                activateTab(saved.active);
+            const active = typeof normalizeTabPath === 'function' ? normalizeTabPath(saved.active) : saved.active;
+            if (!state.launchedViaFileHandler && active && state.openTabs[active]) {
+                activateTab(active);
             }
         }
     } catch(e) {}

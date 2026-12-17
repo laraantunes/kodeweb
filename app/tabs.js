@@ -1,5 +1,13 @@
 // 6. Tabs & Ace Sessions Management
+// Workspace paths always use "/". Up to v3.8.0 the server answered with "\\" on Windows for
+// some actions (file tree, rename) and "/" for others (search), so a file could open twice.
+function normalizeTabPath(path) {
+    if (typeof path !== 'string' || path.indexOf('\\') === -1 || path.startsWith('ftp://') || path.startsWith('plugin_')) return path;
+    return path.replace(/\\/g, '/');
+}
+
 async function openFile(path, name) {
+    path = normalizeTabPath(path);
     // Check if tab already exists
     if (state.openTabs[path]) {
         activateTab(path);
@@ -65,7 +73,17 @@ async function openFile(path, name) {
         
         let isDirty = false;
         const dirtyKey = 'kodeweb_dirty_' + path;
-        const dirtyContent = localStorage.getItem(dirtyKey);
+        let dirtyContent = localStorage.getItem(dirtyKey);
+        if (dirtyContent === null && !isFtp && path.includes('/')) {
+            // Unsaved changes kept under the old Windows key ("pasta\\arquivo"): move them over.
+            const legacyKey = 'kodeweb_dirty_' + path.replace(/\//g, '\\');
+            const legacy = localStorage.getItem(legacyKey);
+            if (legacy !== null) {
+                localStorage.setItem(dirtyKey, legacy);
+                localStorage.removeItem(legacyKey);
+                dirtyContent = legacy;
+            }
+        }
         
         if (dirtyContent !== null && dirtyContent !== data.content) {
             session.setValue(dirtyContent); // Makes it dirty in undo stack

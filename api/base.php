@@ -68,7 +68,9 @@ function valid_item_name($name) {
 function get_relative_path($absPath) {
     $root = rtrim(WORKSPACE_ROOT, '/\\');
     if (strpos($absPath, $root) !== 0) return '';
-    return ltrim(substr($absPath, strlen($root)), '/\\');
+    // Always "/" (Windows gives "\\"): the IDE keys its tabs by this path, and the search
+    // answers with "/", so mixed separators opened the same file twice.
+    return str_replace('\\', '/', ltrim(substr($absPath, strlen($root)), '/\\'));
 }
 
 /** Path of a saved connection file. The id is checked so it cannot point elsewhere. */

@@ -54,7 +54,7 @@ try {
             if ($cmp($norm($real), $norm($root) . '/', strlen($root) + 1) !== 0) {
                 throw new Exception("Este arquivo está fora do workspace da IDE.");
             }
-            $rel = ltrim(substr($real, strlen($root)), '/\\');
+            $rel = $norm(ltrim(substr($real, strlen($root)), '/\\'));
             echo json_encode(['success' => true, 'path' => $rel, 'name' => basename($real)]);
             break;
 
