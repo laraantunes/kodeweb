@@ -25,6 +25,9 @@
         <button class="toggle-btn tooltip-right" id="new-blank-file-btn" title="Novo Arquivo (Em Branco)" onclick="openNewBlankFile()">
             <span>📄</span> Novo
         </button>
+        <button class="toggle-btn tooltip-right" id="global-search-btn" type="button" title="Buscar arquivos (Ctrl+P)" aria-label="Buscar arquivos" onclick="toggleGlobalSearchModal()">
+            <span>🔍</span><span class="toggle-label-mobile">Buscar arquivos</span>
+        </button>
         <button class="toggle-btn active tooltip-right" id="toggle-left-btn" title="Exibir/Ocultar Explorer">
             <span>📁</span> Arquivos
         </button>

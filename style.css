@@ -144,6 +144,9 @@ body {
     color: var(--text-active);
 }
 
+/* Label shown only in the phone's ⋯ sheet (icon-only button on desktop). */
+.toggle-label-mobile { display: none; }
+
 .toggle-btn.active {
     background-color: var(--accent);
     border-color: var(--accent);
@@ -1684,6 +1687,7 @@ body {
         box-shadow: 0 10px 25px rgba(0,0,0,.5); min-width: 200px;
     }
     body.mobile-menu-open .panel-toggles { display: flex; }
+    .panel-toggles .toggle-label-mobile { display: inline; }
     .panel-toggles .toggle-btn { margin-left: 0 !important; padding: 10px 12px; font-size: 14px; justify-content: flex-start; }
     #toggle-left-btn, #toggle-right-btn, #toggle-bottom-btn, #git-btn { display: none; }
     #global-loading { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); }
