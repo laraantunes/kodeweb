@@ -256,13 +256,27 @@
         }
     }
 
-    // "Ignorar" on a row of the list: the file, one of its folders or its extension.
-    function closeIgnoreMenu() {
+    // "Ignorar" and row context menu.
+    function closeMenus() {
         document.querySelectorAll('.kwdep-menu').forEach(m => m.remove());
     }
 
+    function bindMenuDismiss(menu) {
+        const off = (e) => {
+            if (e.type === 'keydown' && e.key !== 'Escape') return;
+            if (e.type === 'mousedown' && menu.contains(e.target)) return;
+            closeMenus();
+            document.removeEventListener('mousedown', off);
+            document.removeEventListener('keydown', off);
+        };
+        setTimeout(() => {
+            document.addEventListener('mousedown', off);
+            document.addEventListener('keydown', off);
+        }, 0);
+    }
+
     function openIgnoreMenu(btn, rel) {
-        closeIgnoreMenu();
+        closeMenus();
         const parts = rel.split('/');
         const opts = [{ line: '/' + rel, label: 'Este arquivo' }];
         for (let i = parts.length - 1; i >= 1; i--) {
@@ -282,12 +296,45 @@
         menu.addEventListener('click', (e) => {
             const b = e.target.closest('button[data-i]');
             if (!b) return;
-            closeIgnoreMenu();
+            closeMenus();
             addIgnore(opts[+b.dataset.i].line);
         });
-        setTimeout(() => document.addEventListener('mousedown', function off(e) {
-            if (!menu.contains(e.target)) { closeIgnoreMenu(); document.removeEventListener('mousedown', off); }
-        }), 0);
+        bindMenuDismiss(menu);
+    }
+
+    function openRowContextMenu(e, idx, row) {
+        const c = st.changes[idx];
+        const p = profile();
+        if (!c || !p) return;
+        closeMenus();
+        const items = [];
+        if (c.status !== 'D') {
+            items.push({ action: 'open', label: '👁️ Abrir em outra aba' });
+        }
+        items.push({ action: 'toggle', label: c.checked ? '☐ Desselecionar' : '☑️ Selecionar' });
+
+        const menu = document.createElement('div');
+        menu.className = 'kwdep-menu';
+        menu.innerHTML = items.map(it => `<button type="button" data-action="${it.action}">${KodeWeb.escape(it.label)}</button>`).join('');
+        document.body.appendChild(menu);
+        const w = menu.offsetWidth, h = menu.offsetHeight;
+        menu.style.left = Math.max(8, Math.min(e.clientX, window.innerWidth - w - 8)) + 'px';
+        menu.style.top = Math.max(8, Math.min(e.clientY, window.innerHeight - h - 8)) + 'px';
+        menu.addEventListener('click', (ev) => {
+            const b = ev.target.closest('button[data-action]');
+            if (!b) return;
+            closeMenus();
+            if (b.dataset.action === 'open') {
+                const fullPath = p.local_dir ? `${p.local_dir}/${c.path}` : c.path;
+                KodeWeb.openAt(fullPath);
+            } else if (b.dataset.action === 'toggle') {
+                c.checked = !c.checked;
+                const cb = row.querySelector('input[type=checkbox]');
+                if (cb) cb.checked = c.checked;
+                updateActions();
+            }
+        });
+        bindMenuDismiss(menu);
     }
 
     async function addIgnore(line) {
@@ -363,7 +410,7 @@
             return;
         }
         const rows = st.changes.map((c, i) => `
-            <label class="kwdep-row kwdep-${c.status}">
+            <label class="kwdep-row kwdep-${c.status}" data-i="${i}">
                 <input type="checkbox" data-i="${i}" ${c.checked ? 'checked' : ''}>
                 <span class="kwdep-status">${STATUS[c.status]}</span>
                 <span class="kwdep-path">${KodeWeb.escape(c.path)}</span>
@@ -371,6 +418,11 @@
                 <button type="button" class="kwdep-ignore" data-i="${i}" title="Ignorar este arquivo, a pasta dele ou a extensão">🚫</button>
             </label>`).join('');
         box.innerHTML = `<div class="kwdep-rows">${rows}</div>`;
+        box.querySelectorAll('.kwdep-row').forEach(row => row.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openRowContextMenu(e, +row.dataset.i, row);
+        }));
         box.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => {
             st.changes[+cb.dataset.i].checked = cb.checked;
             updateActions();
