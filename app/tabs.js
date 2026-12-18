@@ -283,10 +283,20 @@ function activateTab(path) {
                 infoEl.textContent = `${this.naturalWidth} x ${this.naturalHeight} pixels`;
             };
             
+            const buildServeUrl = (filePath) => {
+                if (filePath.startsWith('ftp://')) {
+                    const parts = filePath.replace('ftp://', '').split('/');
+                    const ftpConnId = parts.shift();
+                    const ftpPath = '/' + parts.join('/');
+                    return getApiUrl('ftp_file_serve') + `?action=ftp_file_serve&connection_id=${encodeURIComponent(ftpConnId)}&path=${encodeURIComponent(ftpPath)}&_t=${new Date().getTime()}`;
+                }
+                return getApiUrl('file_serve') + `?action=file_serve&path=${encodeURIComponent(filePath)}&_t=${new Date().getTime()}`;
+            };
+
             if (tabInfo.isLocal) {
                 imgEl.src = tabInfo.localDataUrl;
             } else {
-                imgEl.src = getApiUrl('file_serve') + `?action=file_serve&path=${encodeURIComponent(path)}&_t=${new Date().getTime()}`;
+                imgEl.src = buildServeUrl(path);
             }
             imgContainer.classList.remove('hidden');
         } else if (tabInfo && tabInfo.isPdf) {
@@ -297,6 +307,11 @@ function activateTab(path) {
             const pdfEl = document.getElementById('pdf-preview-element');
             if (tabInfo.isLocal) {
                 pdfEl.src = tabInfo.localDataUrl;
+            } else if (path.startsWith('ftp://')) {
+                const parts = path.replace('ftp://', '').split('/');
+                const ftpConnId = parts.shift();
+                const ftpPath = '/' + parts.join('/');
+                pdfEl.src = getApiUrl('ftp_file_serve') + `?action=ftp_file_serve&connection_id=${encodeURIComponent(ftpConnId)}&path=${encodeURIComponent(ftpPath)}&_t=${new Date().getTime()}`;
             } else {
                 pdfEl.src = getApiUrl('file_serve') + `?action=file_serve&path=${encodeURIComponent(path)}&_t=${new Date().getTime()}`;
             }

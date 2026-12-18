@@ -182,6 +182,7 @@ function showTreeContextMenu(e, path, name, isDir) {
     if (deleteItem) { deleteItem.style.display = 'flex'; deleteItem.textContent = '❌ Excluir'; }
     
     if (isDir) {
+        if (openItem) openItem.style.display = 'none';
         uploadItem.style.display = 'flex';
         uploadItem.onclick = () => {
             menu.classList.remove('active');
@@ -201,6 +202,14 @@ function showTreeContextMenu(e, path, name, isDir) {
         compareWithItem.style.display = 'none';
         compareActiveItem.style.display = 'none';
     } else {
+        if (openItem) {
+            openItem.style.display = 'flex';
+            openItem.textContent = '👁️ Abrir';
+            openItem.onclick = () => {
+                menu.classList.remove('active');
+                openFile(path, name);
+            };
+        }
         uploadItem.style.display = 'none';
         newFileItem.style.display = 'none';
         newFolderItem.style.display = 'none';

@@ -155,6 +155,51 @@ try {
             echo json_encode(['success' => true, 'content' => $content]);
             break;
 
+        case 'ftp_file_serve':
+            $connection_id = $_GET['connection_id'] ?? $_POST['connection_id'] ?? '';
+            $path = $_GET['path'] ?? $_POST['path'] ?? '';
+            if (empty($connection_id) || empty($path)) {
+                http_response_code(400);
+                exit("Conexão e caminho são obrigatórios.");
+            }
+
+            $fs = connect_remote_fs(get_ftp_connection($connection_id));
+            $tempFile = tempnam(sys_get_temp_dir(), 'ftp_');
+            $ok = $fs->download($path, $tempFile);
+            $fs->close();
+            if (!$ok || !file_exists($tempFile)) {
+                @unlink($tempFile);
+                http_response_code(404);
+                exit("Erro ao baixar arquivo do servidor.");
+            }
+
+            $mimeType = @mime_content_type($tempFile) ?: 'application/octet-stream';
+            $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+            $mimes = [
+                'svg' => 'image/svg+xml',
+                'png' => 'image/png',
+                'jpg' => 'image/jpeg',
+                'jpeg' => 'image/jpeg',
+                'gif' => 'image/gif',
+                'webp' => 'image/webp',
+                'ico' => 'image/x-icon',
+                'bmp' => 'image/bmp',
+                'pdf' => 'application/pdf',
+            ];
+            if (isset($mimes[$ext])) {
+                $mimeType = $mimes[$ext];
+            }
+
+            header('Content-Type: ' . $mimeType);
+            header('Content-Length: ' . filesize($tempFile));
+            header('X-Content-Type-Options: nosniff');
+            if (in_array($ext, ['svg', 'html', 'htm', 'xhtml', 'xml'], true) || stripos($mimeType, 'html') !== false) {
+                header("Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'");
+            }
+            readfile($tempFile);
+            @unlink($tempFile);
+            exit;
+
         case 'ftp_file_save':
             $connection_id = $_POST['connection_id'] ?? '';
             $path = $_POST['path'] ?? '';
