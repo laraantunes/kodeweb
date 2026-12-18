@@ -21,3 +21,23 @@
 .kwdep-form .form-group { margin-bottom: 10px; }
 .kwdep-form textarea { font-family: 'Fira Code', monospace; font-size: 12px; }
 .kwdep-form .form-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.kwdep-ignore { flex-shrink: 0; background: none; border: 1px solid transparent; border-radius: 4px; padding: 1px 5px; font-size: 12px; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.kwdep-row:hover .kwdep-ignore, .kwdep-ignore:focus-visible { opacity: .75; }
+.kwdep-ignore:hover { opacity: 1; border-color: var(--border-color); background: var(--bg-active); }
+@media (hover: none) { .kwdep-ignore { opacity: .6; } }
+.kwdep-menu { position: fixed; z-index: 10000; min-width: 200px; max-width: 360px; padding: 4px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); display: flex; flex-direction: column; }
+.kwdep-menu-title { padding: 6px 10px 4px; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.kwdep-menu button { text-align: left; background: none; border: 0; color: var(--text-primary); padding: 7px 10px; border-radius: 4px; font: inherit; font-size: 12.5px; cursor: pointer; word-break: break-all; }
+.kwdep-menu button:hover { background: var(--bg-hover); color: var(--text-active); }
+.kwdep-picker { margin-top: 8px; border: 1px solid var(--border-color); border-radius: 6px; max-height: 260px; overflow: auto; background: var(--bg-primary); }
+.kwdep-picker-head { position: sticky; top: 0; padding: 6px 10px; font-size: 11.5px; color: var(--text-muted); background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); }
+.kwdep-picker-sub { padding-left: 16px; }
+.kwdep-picker-item { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 4px; font-size: 12.5px; }
+.kwdep-picker-item:hover { background: rgba(255, 255, 255, .04); }
+.kwdep-picker-toggle { width: 12px; color: var(--text-muted); flex-shrink: 0; }
+.kwdep-picker-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.kwdep-picker-item:has(.kwdep-picker-toggle:not(:empty)) .kwdep-picker-name { cursor: pointer; }
+.kwdep-picker-add { padding: 1px 8px !important; font-size: 11px !important; }
+.kwdep-picker-off .kwdep-picker-name { color: var(--text-muted); text-decoration: line-through; }
+.kwdep-picker-add:disabled { opacity: .5; cursor: default; }
+.kwdep-picker-empty { padding: 6px 10px; font-size: 12px; color: var(--text-muted); }

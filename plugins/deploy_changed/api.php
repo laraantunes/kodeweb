@@ -23,14 +23,16 @@ $save_manifest = function (array $m) use ($manifest_file) {
     file_put_contents($manifest_file, json_encode($m, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 };
 
-/** Ignore rules: a name (".git"), a glob on the name ("*.log") or a path ("storage/logs/*"). */
+/** Ignore rules: a name (".git"), a glob on the name ("*.log") or a path from the folder
+ *  ("storage/logs/*", or "/config.php" with a leading slash for something at the top). */
 $ignore = array_values(array_filter(array_map('trim', preg_split('/\r\n|\n|\r|,/', (string)($_POST['ignore'] ?? '')))));
 $is_ignored = function ($rel) use ($ignore) {
     $name = basename($rel);
-    foreach ($ignore as $pat) {
-        $pat = trim($pat, '/');
+    foreach ($ignore as $raw) {
+        $anchored = $raw[0] === '/';
+        $pat = trim($raw, '/');
         if ($pat === '') continue;
-        if (strpos($pat, '/') === false) {
+        if (!$anchored && strpos($pat, '/') === false) {
             if (fnmatch($pat, $name)) return true;
             // a folder name anywhere in the path
             foreach (explode('/', $rel) as $seg) if (fnmatch($pat, $seg)) return true;
@@ -108,7 +110,8 @@ switch ($action) {
                 elseif ($sent[$rel][0] !== $info[0] || $sent[$rel][1] !== $info[1]) $changes[$rel] = 'M';
             }
             foreach ($sent as $rel => $info) {
-                if (!isset($current[$rel])) $changes[$rel] = 'D';
+                // Ignored after it was sent: left alone on the server, not listed for deletion.
+                if (!isset($current[$rel]) && !$is_ignored($rel)) $changes[$rel] = 'D';
             }
         }
         ksort($changes);

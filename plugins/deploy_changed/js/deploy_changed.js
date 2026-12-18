@@ -14,6 +14,25 @@
     function profiles() { return Array.isArray(settings().profiles) ? settings().profiles : []; }
     function profile() { return profiles().find(p => p.id === st.profileId) || null; }
 
+    // Same rules as api.php: "/a/b" is a path from the profile folder, "a/b" too,
+    // a bare name or pattern (".git", "*.log") matches any part of the path.
+    function ignoreRules(text) {
+        return String(text || '').split(/\r\n|\n|\r|,/).map(x => x.trim()).filter(Boolean);
+    }
+    function globRe(pat) {
+        return new RegExp('^' + pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
+    }
+    function isIgnored(rel, rules) {
+        const segs = rel.split('/');
+        return rules.some(raw => {
+            const anchored = raw.startsWith('/');
+            const pat = raw.replace(/^\/+|\/+$/g, '');
+            if (!pat) return false;
+            if (!anchored && !pat.includes('/')) return segs.some(seg => globRe(pat).test(seg));
+            return globRe(pat).test(rel) || (rel + '/').startsWith(pat + '/');
+        });
+    }
+
     function fmtSize(n) {
         if (n < 1024) return n + ' B';
         if (n < 1024 * 1024) return (n / 1024).toFixed(1).replace('.', ',') + ' KB';
@@ -62,7 +81,9 @@
             }
             select.value = st.profileId;
         }
-        el('.kwdep-edit').disabled = !st.profileId;
+        const edit = el('.kwdep-edit');
+        edit.disabled = !st.profileId;
+        edit.title = st.profileId ? 'Editar perfil' : 'Crie um perfil com o ＋ para poder editar';
         renderSummary();
     }
 
@@ -92,8 +113,10 @@
                 <div class="form-group"><label class="form-label">Conexão FTP/SFTP</label>
                     <select class="form-input" name="connection_id" required>${options ? '<option value="">Escolha…</option>' + options : '<option value="">Nenhuma conexão salva: crie uma no botão 🌐 FTP</option>'}</select></div>
                 <div class="form-group"><label class="form-label">Pasta no servidor</label><input class="form-input" name="remote_dir" value="${KodeWeb.escape(p.remote_dir)}" placeholder="/public_html"></div>
-                <div class="form-group"><label class="form-label">Ignorar</label><textarea class="form-input" name="ignore" rows="5">${KodeWeb.escape(p.ignore || '')}</textarea>
-                    <div class="kw-plugin-option-help">Um por linha: um nome (.git), um padrão (*.log) ou um caminho (storage/logs/*).</div></div>
+                <div class="form-group"><label class="form-label">Pastas e arquivos a ignorar</label><textarea class="form-input" name="ignore" rows="6">${KodeWeb.escape(p.ignore || '')}</textarea>
+                    <div class="kw-plugin-option-help">Um por linha: um nome em qualquer lugar (.git), um padrão (*.log) ou um caminho a partir da pasta local (/storage/logs, /config.php).</div>
+                    <button type="button" class="btn btn-sm kwdep-pick" style="margin-top: 6px;">📂 Escolher pastas e arquivos</button>
+                    <div class="kwdep-picker hidden"></div></div>
                 <div class="form-actions">
                     ${existing ? '<button type="button" class="btn btn-sm kwdep-delete" style="margin-right: auto; color: var(--accent-error);">Excluir perfil</button>' : ''}
                     <button type="button" class="btn btn-sm kwdep-cancel">Cancelar</button>
@@ -101,6 +124,7 @@
                 </div>
             </form>`;
         const form = el('.kwdep-form');
+        form.querySelector('.kwdep-pick').addEventListener('click', () => togglePicker(form));
         form.querySelector('.kwdep-cancel').addEventListener('click', () => { st.editing = null; renderSummary(); renderChanges(); });
         const del = form.querySelector('.kwdep-delete');
         if (del) del.addEventListener('click', async () => {
@@ -149,6 +173,125 @@
                 KodeWeb.toast('Erro ao salvar o perfil: ' + err.message, 'error');
             }
         });
+    }
+
+    // --- picking folders/files to ignore ---
+
+    function addIgnoreLine(textarea, line) {
+        const rules = ignoreRules(textarea.value);
+        if (rules.includes(line)) return false;
+        textarea.value = textarea.value.replace(/\s+$/, '') + (textarea.value.trim() ? '\n' : '') + line;
+        return true;
+    }
+
+    function togglePicker(form) {
+        const box = form.querySelector('.kwdep-picker');
+        if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+        const base = String(form.elements.local_dir.value).trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+        box.classList.remove('hidden');
+        box.innerHTML = '<div class="kwdep-picker-head">Clique em ＋ para ignorar. Pasta: <b>' + KodeWeb.escape(base || '(raiz do workspace)') + '</b></div><div class="kwdep-picker-tree"></div>';
+        loadPickerLevel(form, box.querySelector('.kwdep-picker-tree'), base, base);
+    }
+
+    async function loadPickerLevel(form, ul, dir, base) {
+        ul.innerHTML = '<div class="kwdep-picker-empty">Carregando…</div>';
+        try {
+            const res = await fetch(getApiUrl('files_list') + '?action=files_list&path=' + encodeURIComponent(dir));
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Não foi possível listar a pasta.');
+            if (!data.files.length) { ul.innerHTML = '<div class="kwdep-picker-empty">Pasta vazia</div>'; return; }
+            ul.innerHTML = '';
+            const rules = () => ignoreRules(form.elements.ignore.value);
+            data.files.forEach(f => {
+                const full = String(f.path).replace(/\\/g, '/').replace(/^\/+/, '');
+                const rel = base && full.startsWith(base + '/') ? full.slice(base.length + 1) : full;
+                const row = document.createElement('div');
+                row.className = 'kwdep-picker-item';
+                row.innerHTML = `<span class="kwdep-picker-toggle">${f.is_dir ? '▸' : ''}</span><span class="kwdep-picker-name">${f.is_dir ? '📁' : '📄'} ${KodeWeb.escape(f.name)}</span><button type="button" class="btn btn-sm kwdep-picker-add"></button>`;
+                const add = row.querySelector('.kwdep-picker-add');
+                const sync = () => {
+                    const on = isIgnored(rel, rules());
+                    add.textContent = on ? 'ignorado' : '＋';
+                    add.disabled = on;
+                    row.classList.toggle('kwdep-picker-off', on);
+                };
+                sync();
+                add.addEventListener('click', () => {
+                    addIgnoreLine(form.elements.ignore, '/' + rel);
+                    form.querySelectorAll('.kwdep-picker-item').forEach(r => r._sync && r._sync());
+                });
+                row._sync = sync;
+                ul.appendChild(row);
+                if (f.is_dir) {
+                    const sub = document.createElement('div');
+                    sub.className = 'kwdep-picker-sub hidden';
+                    ul.appendChild(sub);
+                    row.querySelector('.kwdep-picker-name').addEventListener('click', () => {
+                        const open = sub.classList.toggle('hidden') === false;
+                        row.querySelector('.kwdep-picker-toggle').textContent = open ? '▾' : '▸';
+                        if (open && !sub.dataset.loaded) { sub.dataset.loaded = '1'; loadPickerLevel(form, sub, full, base); }
+                    });
+                }
+            });
+        } catch (err) {
+            ul.innerHTML = `<div class="kwdep-picker-empty" style="color: var(--accent-error)">${KodeWeb.escape(err.message)}</div>`;
+        }
+    }
+
+    // "Ignorar" on a row of the list: the file, one of its folders or its extension.
+    function closeIgnoreMenu() {
+        document.querySelectorAll('.kwdep-menu').forEach(m => m.remove());
+    }
+
+    function openIgnoreMenu(btn, rel) {
+        closeIgnoreMenu();
+        const parts = rel.split('/');
+        const opts = [{ line: '/' + rel, label: 'Este arquivo' }];
+        for (let i = parts.length - 1; i >= 1; i--) {
+            const dir = parts.slice(0, i).join('/');
+            opts.push({ line: '/' + dir, label: 'A pasta /' + dir });
+        }
+        const ext = /\.([A-Za-z0-9_-]{1,12})$/.exec(parts[parts.length - 1]);
+        if (ext) opts.push({ line: '*.' + ext[1], label: 'Todos os *.' + ext[1] });
+        const menu = document.createElement('div');
+        menu.className = 'kwdep-menu';
+        menu.innerHTML = '<div class="kwdep-menu-title">Ignorar neste perfil</div>' + opts.map((o, i) => `<button type="button" data-i="${i}">${KodeWeb.escape(o.label)}</button>`).join('');
+        document.body.appendChild(menu);
+        const r = btn.getBoundingClientRect();
+        const w = menu.offsetWidth, h = menu.offsetHeight;
+        menu.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + 'px';
+        menu.style.top = (r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+        menu.addEventListener('click', (e) => {
+            const b = e.target.closest('button[data-i]');
+            if (!b) return;
+            closeIgnoreMenu();
+            addIgnore(opts[+b.dataset.i].line);
+        });
+        setTimeout(() => document.addEventListener('mousedown', function off(e) {
+            if (!menu.contains(e.target)) { closeIgnoreMenu(); document.removeEventListener('mousedown', off); }
+        }), 0);
+    }
+
+    async function addIgnore(line) {
+        const p = profile();
+        if (!p) return;
+        const rules = ignoreRules(p.ignore);
+        if (!rules.includes(line)) {
+            try {
+                const s = settings();
+                s.profiles = profiles().map(x => x.id === p.id ? Object.assign({}, x, { ignore: (String(x.ignore || '').replace(/\s+$/, '') + (String(x.ignore || '').trim() ? '\n' : '') + line) }) : x);
+                await KodeWeb.saveSettings(P, s);
+            } catch (err) {
+                KodeWeb.toast('Erro ao salvar o perfil: ' + err.message, 'error');
+                return;
+            }
+        }
+        const now = ignoreRules(profile().ignore);
+        const before = st.changes.length;
+        st.changes = st.changes.filter(c => !isIgnored(c.path, now));
+        if (typeof st.total === 'number') st.total -= before - st.changes.length;
+        renderChanges();
+        KodeWeb.toast(`"${line}" ignorado neste perfil. Para desfazer, edite o perfil no ✏️.`, 'success');
     }
 
     // --- changes ---
@@ -207,11 +350,17 @@
                 <span class="kwdep-status">${STATUS[c.status]}</span>
                 <span class="kwdep-path">${KodeWeb.escape(c.path)}</span>
                 <span class="kwdep-size">${c.status === 'D' ? 'apagar no servidor' : fmtSize(c.size)}</span>
+                <button type="button" class="kwdep-ignore" data-i="${i}" title="Ignorar este arquivo, a pasta dele ou a extensão">🚫</button>
             </label>`).join('');
         box.innerHTML = `<div class="kwdep-rows">${rows}</div>`;
         box.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => {
             st.changes[+cb.dataset.i].checked = cb.checked;
             updateActions();
+        }));
+        box.querySelectorAll('.kwdep-ignore').forEach(b => b.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openIgnoreMenu(b, st.changes[+b.dataset.i].path);
         }));
         updateActions();
     }
@@ -300,7 +449,7 @@
                 <div class="kw-ptab-bar">
                     <span class="kw-ptab-title">🚀 Enviar alterados</span>
                     <select class="form-input kwdep-profile" title="Perfil"></select>
-                    <button type="button" class="btn btn-sm kwdep-edit" title="Editar perfil">✏️</button>
+                    <button type="button" class="btn btn-sm kwdep-edit" title="Crie um perfil com o ＋ para poder editar" disabled>✏️</button>
                     <button type="button" class="btn btn-sm kwdep-new" title="Novo perfil">＋</button>
                     <select class="form-input kwdep-mode" title="Comparar com">
                         <option value="last">desde o último envio</option>
@@ -385,7 +534,7 @@
     });
 
     KodeWeb.addOptions(P, KodeWeb.optionsForm([
-        { key: 'default_ignore', label: 'O que ignorar nos perfis novos', type: 'textarea', rows: 6, help: 'Cada perfil tem a sua lista, editável no ✏️ da aba. Um por linha: um nome (.git), um padrão (*.log) ou um caminho (storage/logs/*).' },
+        { key: 'default_ignore', label: 'O que ignorar nos perfis novos', type: 'textarea', rows: 6, help: 'Cada perfil tem a sua lista, editável no ✏️ da aba (com 📂 para escolher pastas e arquivos) ou no 🚫 de cada linha. Um por linha: um nome em qualquer lugar (.git), um padrão (*.log) ou um caminho a partir da pasta local (/storage/logs).' },
         { key: 'batch', label: 'Arquivos por requisição', type: 'number', min: 1, max: 100, help: 'Os perfis ficam na própria aba (🚀 no menu 🧩 Plugins ou com o botão direito numa pasta).' }
     ], DEFAULTS));
 })();
