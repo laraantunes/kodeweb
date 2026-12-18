@@ -4,6 +4,9 @@
 
 ![Kodeweb IDE](kodeweb-view.png)
 
+Mais informações no [site do projeto](https://kodeweb.app.br).
+Versão desktop em [KodeWeb IDE Desktop](https://github.com/laraantunes/kodeweb-desktop).
+
 ---
 
 ## ✨ Funcionalidades Principais
