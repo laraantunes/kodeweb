@@ -99,19 +99,37 @@
         box.innerHTML = `<span>📁 ${KodeWeb.escape(p.local_dir || '(raiz do workspace)')}</span><span>→</span><span>🌐 ${KodeWeb.escape(connName(p.connection_id))}:${KodeWeb.escape(p.remote_dir || '/')}</span>`;
     }
 
+    function connectionOptionsHtml(selectedId) {
+        if (!st.connections.length) return '<option value="">Nenhuma conexão salva: crie uma no botão 🌐 FTP</option>';
+        return '<option value="">Escolha…</option>' + st.connections.map(c =>
+            `<option value="${KodeWeb.escape(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${KodeWeb.escape((c.name || c.host) + ' (' + (c.protocol || 'ftp').toUpperCase() + ')')}</option>`
+        ).join('');
+    }
+
+    function syncConnectionSelect() {
+        const sel = st.el && el('.kwdep-form select[name="connection_id"]');
+        if (!sel) return;
+        const current = sel.value;
+        sel.innerHTML = connectionOptionsHtml(current);
+        if (current && st.connections.some(c => c.id === current)) {
+            sel.value = current;
+        }
+    }
+
     // --- profile editor ---
 
-    function editProfile(existing, presetDir) {
+    async function editProfile(existing, presetDir) {
         st.editing = existing ? existing.id : '__new';
+        await loadConnections();
+        if (st.editing !== (existing ? existing.id : '__new')) return;
         const p = existing || { name: presetDir ? presetDir.split('/').pop() : '', local_dir: presetDir || '', connection_id: '', remote_dir: '/public_html', ignore: settings().default_ignore };
-        const options = st.connections.map(c => `<option value="${KodeWeb.escape(c.id)}" ${c.id === p.connection_id ? 'selected' : ''}>${KodeWeb.escape((c.name || c.host) + ' (' + (c.protocol || 'ftp').toUpperCase() + ')')}</option>`).join('');
         el('.kwdep-list').innerHTML = `
             <form class="kwdep-form">
                 <h4>${existing ? 'Editar perfil' : 'Novo perfil'}</h4>
                 <div class="form-group"><label class="form-label">Nome</label><input class="form-input" name="name" required maxlength="60" value="${KodeWeb.escape(p.name)}" placeholder="kodeweb-site"></div>
                 <div class="form-group"><label class="form-label">Pasta local (relativa ao workspace)</label><input class="form-input" name="local_dir" value="${KodeWeb.escape(p.local_dir)}" placeholder="kodeweb-site"></div>
                 <div class="form-group"><label class="form-label">Conexão FTP/SFTP</label>
-                    <select class="form-input" name="connection_id" required>${options ? '<option value="">Escolha…</option>' + options : '<option value="">Nenhuma conexão salva: crie uma no botão 🌐 FTP</option>'}</select></div>
+                    <select class="form-input" name="connection_id" required>${connectionOptionsHtml(p.connection_id)}</select></div>
                 <div class="form-group"><label class="form-label">Pasta no servidor</label><input class="form-input" name="remote_dir" value="${KodeWeb.escape(p.remote_dir)}" placeholder="/public_html"></div>
                 <div class="form-group"><label class="form-label">Pastas e arquivos a ignorar</label><textarea class="form-input" name="ignore" rows="6">${KodeWeb.escape(p.ignore || '')}</textarea>
                     <div class="kw-plugin-option-help">Um por linha: um nome em qualquer lugar (.git), um padrão (*.log) ou um caminho a partir da pasta local (/storage/logs, /config.php).</div>
@@ -512,7 +530,16 @@
         st.pendingDir = undefined;
     }
 
-    KodeWeb.addTab(P, { title: '🚀 Enviar alterados', render });
+    function refreshConnectionsUI() {
+        if (!st.el) return;
+        loadConnections().then(() => {
+            if (st.editing) syncConnectionSelect();
+            else renderSummary();
+        });
+    }
+
+    KodeWeb.addTab(P, { title: '🚀 Enviar alterados', render, onShow: refreshConnectionsUI });
+    KodeWeb.on('ftp:connectionsChanged', refreshConnectionsUI);
     const open = () => KodeWeb.openTab(P);
     KodeWeb.addButton('header', { icon: '🚀', label: 'Enviar alterados', onClick: open });
     KodeWeb.addCommand({ id: 'deploy_changed.open', title: 'Enviar alterados: abrir', run: open });

@@ -10,6 +10,17 @@
             <button class="btn btn-sm" id="ftp-refresh-btn" title="Atualizar">🔄</button>
         </div>
     </div>
+
+    <div id="ftp-selection-bar" class="ftp-selection-bar hidden">
+        <span id="ftp-selection-count" class="ftp-selection-count">0 selecionados</span>
+        <div class="ftp-selection-actions">
+            <button class="btn btn-sm" id="ftp-select-all-btn" title="Selecionar todos os itens visíveis (Ctrl+A)">☑ Todos</button>
+            <button class="btn btn-sm" id="ftp-open-selected-btn" title="Abrir arquivos selecionados">👁️ Abrir</button>
+            <button class="btn btn-sm btn-primary" id="ftp-download-selected-btn" title="Baixar selecionados para o workspace">📥 Baixar</button>
+            <button class="btn btn-sm ftp-btn-danger" id="ftp-delete-selected-btn" title="Excluir selecionados (Del)">❌ Excluir</button>
+            <button class="btn btn-sm" id="ftp-clear-selection-btn" title="Limpar seleção (Esc)">✕</button>
+        </div>
+    </div>
     
     <div class="ftp-tree-wrapper" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; min-height: calc(100% - 70px); padding: 15px; overflow-y: auto;">
         <!-- Drag and drop zone inside FTP -->

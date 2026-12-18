@@ -2,6 +2,113 @@
 // ==========================================
 
 window.activeFtpConnId = null;
+const ftpSelection = new Map(); // path -> { path, name, isDir }
+let ftpLastAnchorPath = null;
+let ftpDragAndDropInitialized = false;
+
+function getVisibleFtpRows() {
+    const root = document.getElementById("ftp-tree-root");
+    if (!root) return [];
+    return Array.from(root.querySelectorAll("li.tree-row")).filter(row => row.offsetParent !== null);
+}
+
+function syncFtpSelectionUI() {
+    const root = document.getElementById("ftp-tree-root");
+    if (root) {
+        root.classList.toggle("ftp-has-selection", ftpSelection.size > 0);
+        root.querySelectorAll("li.tree-row").forEach(row => {
+            const selected = ftpSelection.has(row.dataset.path);
+            row.classList.toggle("ftp-selected", selected);
+            const cb = row.querySelector(".ftp-select-cb");
+            if (cb) cb.checked = selected;
+        });
+    }
+
+    const bar = document.getElementById("ftp-selection-bar");
+    const countEl = document.getElementById("ftp-selection-count");
+    const openBtn = document.getElementById("ftp-open-selected-btn");
+    if (!bar) return;
+
+    if (ftpSelection.size === 0) {
+        bar.classList.add("hidden");
+        return;
+    }
+
+    bar.classList.remove("hidden");
+    if (countEl) {
+        countEl.textContent = ftpSelection.size === 1
+            ? "1 selecionado"
+            : `${ftpSelection.size} selecionados`;
+    }
+    if (openBtn) {
+        const hasFiles = Array.from(ftpSelection.values()).some(it => !it.isDir);
+        openBtn.style.display = hasFiles ? "" : "none";
+    }
+}
+
+function clearFtpSelection() {
+    ftpSelection.clear();
+    ftpLastAnchorPath = null;
+    syncFtpSelectionUI();
+}
+
+function toggleFtpItemSelection(item) {
+    if (ftpSelection.has(item.path)) {
+        ftpSelection.delete(item.path);
+    } else {
+        ftpSelection.set(item.path, { path: item.path, name: item.name, isDir: !!item.isDir });
+    }
+    ftpLastAnchorPath = item.path;
+    syncFtpSelectionUI();
+}
+
+function selectFtpRangeTo(targetPath, additive = true) {
+    const rows = getVisibleFtpRows();
+    const targetIdx = rows.findIndex(r => r.dataset.path === targetPath);
+    if (targetIdx === -1) return;
+
+    let anchorIdx = ftpLastAnchorPath ? rows.findIndex(r => r.dataset.path === ftpLastAnchorPath) : -1;
+    if (anchorIdx === -1) anchorIdx = targetIdx;
+
+    if (!additive) ftpSelection.clear();
+    const start = Math.min(anchorIdx, targetIdx);
+    const end = Math.max(anchorIdx, targetIdx);
+    for (let i = start; i <= end; i++) {
+        const r = rows[i];
+        ftpSelection.set(r.dataset.path, {
+            path: r.dataset.path,
+            name: r.dataset.name || r.dataset.path.split("/").pop(),
+            isDir: r.dataset.isdir === "true"
+        });
+    }
+    ftpLastAnchorPath = targetPath;
+    syncFtpSelectionUI();
+}
+
+function selectAllVisibleFtpItems() {
+    const rows = getVisibleFtpRows();
+    rows.forEach(r => {
+        ftpSelection.set(r.dataset.path, {
+            path: r.dataset.path,
+            name: r.dataset.name || r.dataset.path.split("/").pop(),
+            isDir: r.dataset.isdir === "true"
+        });
+    });
+    syncFtpSelectionUI();
+}
+
+function dedupeFtpItems(items) {
+    const sorted = items.slice().sort((a, b) => a.path.length - b.path.length);
+    const dirs = [];
+    const out = [];
+    for (const it of sorted) {
+        const norm = "/" + String(it.path).replace(/^\/+|\/+$/g, "");
+        if (dirs.some(d => norm.startsWith(d + "/"))) continue;
+        if (it.isDir) dirs.push(norm);
+        out.push(it);
+    }
+    return out;
+}
 
 function initFtpModal() {
     const btn = document.getElementById("ftp-connections-btn");
@@ -146,6 +253,7 @@ async function saveFtpConnection() {
             document.getElementById("form-ftp-connection").reset();
             document.getElementById("ftp-conn-id").value = "";
             switchFtpModalTab("list");
+            if (window.KodeWeb) KodeWeb.emit('ftp:connectionsChanged');
         } else {
             showToast(data.message, "error");
         }
@@ -201,6 +309,7 @@ async function deleteFtpConnection(id) {
             if (data.success) {
                 showToast("Excluído.", "success");
                 loadFtpConnections();
+                if (window.KodeWeb) KodeWeb.emit('ftp:connectionsChanged');
             } else {
                 showToast(data.message, "error");
             }
@@ -229,6 +338,7 @@ function openFtpExplorer(connId, name) {
     document.getElementById("ftp-explorer-title").innerHTML = `<span style="font-size: 20px;">🌐</span> ${escapeHTML(name)}`;
     
     window.activeFtpConnId = connId;
+    clearFtpSelection();
     loadFtpTree(connId, "/", document.getElementById("ftp-tree-root"));
     initFtpDragAndDrop();
 }
@@ -257,11 +367,19 @@ async function loadFtpTree(connId, path, parentElement) {
             const li = document.createElement("li");
             li.className = "tree-row";
             li.dataset.path = item.path;
-            li.dataset.isdir = item.is_dir;
+            li.dataset.name = item.name;
+            li.dataset.isdir = item.is_dir ? "true" : "false";
             
             li.draggable = true;
             li.addEventListener("dragstart", (e) => {
-                e.dataTransfer.setData("text/plain", `ftp://${connId}${item.path}`);
+                if (ftpSelection.size > 1 && ftpSelection.has(item.path)) {
+                    const urls = dedupeFtpItems(Array.from(ftpSelection.values()))
+                        .map(it => `ftp://${connId}${it.path}`);
+                    e.dataTransfer.setData("application/x-kodeweb-ftp-items", JSON.stringify(urls));
+                    e.dataTransfer.setData("text/plain", urls.join("\n"));
+                } else {
+                    e.dataTransfer.setData("text/plain", `ftp://${connId}${item.path}`);
+                }
                 e.dataTransfer.effectAllowed = "copyMove";
             });
             
@@ -269,6 +387,20 @@ async function loadFtpTree(connId, path, parentElement) {
             li.style.paddingLeft = (indent * 12) + "px";
             
             const isExpanded = state.expandedFolders.has(`ftp://${connId}${item.path}`);
+            
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.className = "ftp-select-cb";
+            checkbox.title = "Selecionar item";
+            checkbox.checked = ftpSelection.has(item.path);
+            checkbox.addEventListener("click", (e) => {
+                e.stopPropagation();
+                if (e.shiftKey && ftpLastAnchorPath) {
+                    selectFtpRangeTo(item.path, true);
+                } else {
+                    toggleFtpItemSelection({ path: item.path, name: item.name, isDir: !!item.is_dir });
+                }
+            });
             
             let iconHtml = "";
             if (item.is_dir) {
@@ -279,6 +411,8 @@ async function loadFtpTree(connId, path, parentElement) {
             }
             
             li.innerHTML = `${iconHtml}<span class="tree-label">${escapeHTML(item.name)}</span>`;
+            li.insertBefore(checkbox, li.firstChild);
+            if (ftpSelection.has(item.path)) li.classList.add("ftp-selected");
             parentElement.appendChild(li);
             
             let subUl = null;
@@ -290,6 +424,18 @@ async function loadFtpTree(connId, path, parentElement) {
                 
                 li.addEventListener("click", (e) => {
                     e.stopPropagation();
+                    if (e.ctrlKey || e.metaKey) {
+                        e.preventDefault();
+                        toggleFtpItemSelection({ path: item.path, name: item.name, isDir: true });
+                        return;
+                    }
+                    if (e.shiftKey) {
+                        e.preventDefault();
+                        if (ftpLastAnchorPath) selectFtpRangeTo(item.path, true);
+                        else toggleFtpItemSelection({ path: item.path, name: item.name, isDir: true });
+                        return;
+                    }
+                    ftpLastAnchorPath = item.path;
                     toggleFtpTree(li, subUl, connId);
                 });
                 
@@ -303,6 +449,18 @@ async function loadFtpTree(connId, path, parentElement) {
             } else {
                 li.addEventListener("click", (e) => {
                     e.stopPropagation();
+                    if (e.ctrlKey || e.metaKey) {
+                        e.preventDefault();
+                        toggleFtpItemSelection({ path: item.path, name: item.name, isDir: false });
+                        return;
+                    }
+                    if (e.shiftKey) {
+                        e.preventDefault();
+                        if (ftpLastAnchorPath) selectFtpRangeTo(item.path, true);
+                        else toggleFtpItemSelection({ path: item.path, name: item.name, isDir: false });
+                        return;
+                    }
+                    ftpLastAnchorPath = item.path;
                     openFile(`ftp://${connId}${item.path}`, item.name);
                 });
             }
@@ -323,6 +481,7 @@ async function loadFtpTree(connId, path, parentElement) {
                 showFtpContextMenu(e, connId, item.path, item.name, item.is_dir);
             });
         });
+        syncFtpSelectionUI();
     } catch (e) {
         parentElement.innerHTML = `<li style="color:var(--accent-danger); font-size:12px; padding: 10px;">Erro: ${escapeHTML(e.message)}</li>`;
     }
@@ -371,92 +530,174 @@ function showFtpContextMenu(e, connId, path, name, isDir) {
         }, true);
     }
     
+    // Ensure FTP-specific download item exists on shared menu
+    let downloadItem = document.getElementById("ctx-download");
+    if (!downloadItem) {
+        downloadItem = document.createElement("div");
+        downloadItem.className = "tree-context-menu-item";
+        downloadItem.id = "ctx-download";
+        downloadItem.style.display = "none";
+        downloadItem.textContent = "📥 Baixar para o workspace";
+        const renameEl = document.getElementById("ctx-rename");
+        if (renameEl) menu.insertBefore(downloadItem, renameEl);
+        else menu.appendChild(downloadItem);
+    }
+
+    // Hide local-tree-only items if they exist in the shared context menu
+    ["ctx-compare-select", "ctx-compare-with", "ctx-compare-active"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = "none";
+    });
+    const pluginBox = document.getElementById("ctx-plugin-items");
+    if (pluginBox) pluginBox.innerHTML = "";
+
     const uploadItem = document.getElementById("ctx-upload");
     const openItem = document.getElementById("ctx-open");
     const newFileItem = document.getElementById("ctx-new-file");
     const newFolderItem = document.getElementById("ctx-new-folder");
-    
-    if (isDir) {
-        uploadItem.style.display = "flex";
-        newFileItem.style.display = "flex";
-        newFolderItem.style.display = "flex";
-        openItem.style.display = "none";
-        
-        uploadItem.onclick = () => {
-            menu.classList.remove("active");
-            document.getElementById("upload-target-path").value = `ftp://${connId}${path}`;
-            document.getElementById("modal-upload").classList.add("active");
-        };
-        newFileItem.onclick = () => {
-            menu.classList.remove("active");
-            ftpNewFile(connId, path);
-        };
-        newFolderItem.onclick = () => {
-            menu.classList.remove("active");
-            ftpNewFolder(connId, path);
-        };
-    } else {
+    const renameItem = document.getElementById("ctx-rename");
+    const deleteItem = document.getElementById("ctx-delete");
+
+    const isMulti = ftpSelection.size > 1 && ftpSelection.has(path);
+
+    if (isMulti) {
+        const selectedFiles = Array.from(ftpSelection.values()).filter(it => !it.isDir);
         uploadItem.style.display = "none";
         newFileItem.style.display = "none";
         newFolderItem.style.display = "none";
-        openItem.style.display = "flex";
-        
-        openItem.onclick = () => {
-            menu.classList.remove("active");
-            ftpOpenFile(connId, path, name);
-        };
-    }
+        renameItem.style.display = "none";
 
-    document.getElementById("ctx-rename").onclick = () => {
-        menu.classList.remove("active");
-        showPrompt("Renomear no FTP", "Novo nome:", name, (newName) => {
-            if (newName && newName !== name) {
-                const parts = path.split("/");
-                parts.pop();
-                const newPath = parts.join("/") + "/" + newName;
+        if (selectedFiles.length > 0) {
+            openItem.style.display = "flex";
+            openItem.textContent = `👁️ Abrir selecionados (${selectedFiles.length})`;
+            openItem.onclick = () => {
+                menu.classList.remove("active");
+                ftpOpenSelectedFiles(connId);
+            };
+        } else {
+            openItem.style.display = "none";
+        }
+
+        downloadItem.style.display = "flex";
+        downloadItem.textContent = `📥 Baixar selecionados (${ftpSelection.size})`;
+        downloadItem.onclick = () => {
+            menu.classList.remove("active");
+            ftpDownloadSelected(connId);
+        };
+
+        deleteItem.style.display = "flex";
+        deleteItem.textContent = `❌ Excluir selecionados (${ftpSelection.size})`;
+        deleteItem.onclick = () => {
+            menu.classList.remove("active");
+            ftpDeleteSelected(connId);
+        };
+    } else {
+        openItem.textContent = "👁️ Abrir";
+        downloadItem.textContent = "📥 Baixar para o workspace";
+        renameItem.style.display = "flex";
+        renameItem.textContent = "✏️ Renomear";
+        deleteItem.style.display = "flex";
+        deleteItem.textContent = "❌ Excluir";
+
+        if (isDir) {
+            uploadItem.style.display = "flex";
+            newFileItem.style.display = "flex";
+            newFolderItem.style.display = "flex";
+            openItem.style.display = "none";
+            
+            uploadItem.onclick = () => {
+                menu.classList.remove("active");
+                document.getElementById("upload-target-path").value = `ftp://${connId}${path}`;
+                document.getElementById("modal-upload").classList.add("active");
+            };
+            newFileItem.onclick = () => {
+                menu.classList.remove("active");
+                ftpNewFile(connId, path);
+            };
+            newFolderItem.onclick = () => {
+                menu.classList.remove("active");
+                ftpNewFolder(connId, path);
+            };
+        } else {
+            uploadItem.style.display = "none";
+            newFileItem.style.display = "none";
+            newFolderItem.style.display = "none";
+            openItem.style.display = "flex";
+            
+            openItem.onclick = () => {
+                menu.classList.remove("active");
+                ftpOpenFile(connId, path, name);
+            };
+        }
+
+        downloadItem.style.display = "flex";
+        downloadItem.onclick = () => {
+            menu.classList.remove("active");
+            showPrompt("Baixar para o workspace", "Pasta de destino no workspace (/ = raiz):", "/", (dest) => {
+                if (dest === null) return;
+                transferFtpToLocal(`ftp://${connId}${path}`, dest.trim() || "/");
+            });
+        };
+
+        renameItem.onclick = () => {
+            menu.classList.remove("active");
+            showPrompt("Renomear no FTP", "Novo nome:", name, (newName) => {
+                if (newName && newName !== name) {
+                    const parts = path.split("/");
+                    parts.pop();
+                    const newPath = parts.join("/") + "/" + newName;
+                    const formData = new FormData();
+                    formData.append("action", "ftp_rename");
+                    formData.append("connection_id", connId);
+                    formData.append("old_path", path);
+                    formData.append("new_path", newPath);
+                    
+                    fetch(getApiUrl(formData.get('action')), { method: 'POST', body: formData })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success) {
+                            showToast("Renomeado com sucesso", "success");
+                            clearFtpSelection();
+                            loadFtpTree(connId, "/", document.getElementById("ftp-tree-root"));
+                        } else showToast(data.message, "error");
+                    });
+                }
+            });
+        };
+        
+        deleteItem.onclick = () => {
+            menu.classList.remove("active");
+            showConfirm(`Deseja deletar ${name} do FTP?`, () => {
                 const formData = new FormData();
-                formData.append("action", "ftp_rename");
+                formData.append("action", "ftp_delete");
                 formData.append("connection_id", connId);
-                formData.append("old_path", path);
-                formData.append("new_path", newPath);
+                formData.append("path", path);
+                formData.append("is_dir", isDir);
                 
                 fetch(getApiUrl(formData.get('action')), { method: 'POST', body: formData })
                 .then(r => r.json())
                 .then(data => {
                     if (data.success) {
-                        showToast("Renomeado com sucesso", "success");
+                        showToast("Deletado", "success");
+                        ftpSelection.delete(path);
+                        syncFtpSelectionUI();
                         loadFtpTree(connId, "/", document.getElementById("ftp-tree-root"));
                     } else showToast(data.message, "error");
                 });
-            }
-        });
-    };
-    
-    document.getElementById("ctx-delete").onclick = () => {
-        menu.classList.remove("active");
-        showConfirm(`Deseja deletar ${name} do FTP?`, () => {
-            const formData = new FormData();
-            formData.append("action", "ftp_delete");
-            formData.append("connection_id", connId);
-            formData.append("path", path);
-            formData.append("is_dir", isDir);
-            
-            fetch(getApiUrl(formData.get('action')), { method: 'POST', body: formData })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
-                    showToast("Deletado", "success");
-                    const parts = path.split("/");
-                    parts.pop();
-                    loadFtpTree(connId, "/", document.getElementById("ftp-tree-root"));
-                } else showToast(data.message, "error");
             });
-        });
-    };
+        };
+    }
 
     menu.classList.add("active");
     menu.style.left = `${e.clientX}px`;
     menu.style.top = `${e.clientY}px`;
+    const rect = menu.getBoundingClientRect();
+    if (rect.right > window.innerWidth) {
+        menu.style.left = `${Math.max(8, e.clientX - rect.width)}px`;
+    }
+    if (rect.bottom > window.innerHeight) {
+        menu.style.top = `${Math.max(8, e.clientY - rect.height)}px`;
+    }
 }
 
 async function handleFtpDrop(e, connId, targetPath, highlightElement) {
@@ -475,6 +716,8 @@ async function handleFtpDrop(e, connId, targetPath, highlightElement) {
 }
 
 function initFtpDragAndDrop() {
+    if (ftpDragAndDropInitialized) return;
+    ftpDragAndDropInitialized = true;
     const root = document.getElementById("ftp-explorer-container");
     root.addEventListener("dragover", (e) => { e.preventDefault(); });
     root.addEventListener("drop", (e) => {
@@ -497,7 +740,107 @@ function initFtpToolbar() {
     });
     document.getElementById('ftp-refresh-btn').addEventListener('click', () => {
         if (!window.activeFtpConnId) return;
+        clearFtpSelection();
         loadFtpTree(window.activeFtpConnId, "/", document.getElementById("ftp-tree-root"));
+    });
+
+    const selectAllBtn = document.getElementById('ftp-select-all-btn');
+    if (selectAllBtn) selectAllBtn.addEventListener('click', selectAllVisibleFtpItems);
+
+    const openSelBtn = document.getElementById('ftp-open-selected-btn');
+    if (openSelBtn) openSelBtn.addEventListener('click', () => {
+        if (!window.activeFtpConnId) return;
+        ftpOpenSelectedFiles(window.activeFtpConnId);
+    });
+
+    const downloadSelBtn = document.getElementById('ftp-download-selected-btn');
+    if (downloadSelBtn) downloadSelBtn.addEventListener('click', () => {
+        if (!window.activeFtpConnId) return;
+        ftpDownloadSelected(window.activeFtpConnId);
+    });
+
+    const deleteSelBtn = document.getElementById('ftp-delete-selected-btn');
+    if (deleteSelBtn) deleteSelBtn.addEventListener('click', () => {
+        if (!window.activeFtpConnId) return;
+        ftpDeleteSelected(window.activeFtpConnId);
+    });
+
+    const clearSelBtn = document.getElementById('ftp-clear-selection-btn');
+    if (clearSelBtn) clearSelBtn.addEventListener('click', clearFtpSelection);
+
+    document.addEventListener('keydown', (e) => {
+        const container = document.getElementById('ftp-explorer-container');
+        if (!container || container.classList.contains('hidden')) return;
+        if (document.querySelector('.modal.active, .modal-overlay.active')) return;
+        const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+            if (!(document.activeElement && document.activeElement.classList.contains('ftp-select-cb'))) return;
+        }
+        if (e.key === 'Escape' && ftpSelection.size > 0) {
+            e.preventDefault();
+            clearFtpSelection();
+        } else if (e.key === 'Delete' && ftpSelection.size > 0 && window.activeFtpConnId) {
+            e.preventDefault();
+            ftpDeleteSelected(window.activeFtpConnId);
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+            e.preventDefault();
+            selectAllVisibleFtpItems();
+        }
+    });
+}
+
+function ftpOpenSelectedFiles(connId) {
+    const files = Array.from(ftpSelection.values()).filter(it => !it.isDir);
+    if (!files.length) {
+        showToast("Nenhum arquivo selecionado para abrir.", "info");
+        return;
+    }
+    files.forEach(f => ftpOpenFile(connId, f.path, f.name));
+}
+
+function ftpDownloadSelected(connId) {
+    if (ftpSelection.size === 0) return;
+    const items = dedupeFtpItems(Array.from(ftpSelection.values()));
+    const urls = items.map(it => `ftp://${connId}${it.path}`);
+    showPrompt(
+        `Baixar ${items.length} ${items.length === 1 ? 'item' : 'itens'} para o workspace`,
+        "Pasta de destino no workspace (/ = raiz):",
+        "/",
+        (dest) => {
+            if (dest === null) return;
+            transferMultipleFtpToLocal(urls, dest.trim() || "/");
+        }
+    );
+}
+
+function ftpDeleteSelected(connId) {
+    if (ftpSelection.size === 0) return;
+    const items = dedupeFtpItems(Array.from(ftpSelection.values()));
+    const count = items.length;
+    showConfirm(`Deseja deletar ${count} ${count === 1 ? 'item selecionado' : 'itens selecionados'} do FTP?`, async () => {
+        const formData = new FormData();
+        formData.append("action", "ftp_delete_batch");
+        formData.append("connection_id", connId);
+        formData.append("items", JSON.stringify(items.map(it => ({ path: it.path, is_dir: it.isDir }))));
+
+        try {
+            const res = await fetch(getApiUrl('ftp_delete_batch'), { method: 'POST', body: formData });
+            const data = await res.json();
+            if (data.success) {
+                const errs = (data.errors || []).length;
+                if (errs > 0) {
+                    showToast(`${data.deleted} excluído(s), ${errs} falha(s).`, "error");
+                } else {
+                    showToast(`${data.deleted} ${data.deleted === 1 ? 'item excluído' : 'itens excluídos'}.`, "success");
+                }
+                clearFtpSelection();
+                loadFtpTree(connId, "/", document.getElementById("ftp-tree-root"));
+            } else {
+                showToast(data.message || "Erro ao excluir itens.", "error");
+            }
+        } catch (err) {
+            showToast("Erro ao excluir itens: " + err.message, "error");
+        }
     });
 }
 
@@ -544,35 +887,9 @@ function ftpNewFolder(connId, basePath) {
     });
 }
 
-async function ftpOpenFile(connId, path, name) {
-    showToast(`Baixando ${name} do FTP...`, "info");
-    const formData = new FormData();
-    formData.append("action", "ftp_file_read");
-    formData.append("connection_id", connId);
-    formData.append("path", path);
-    
-    try {
-        const res = await fetch(getApiUrl(formData.get('action')), { method: 'POST', body: formData });
-        const data = await res.json();
-        
-        if (data.success) {
-            // For now, we open it in the editor as a local temporary file or just display it?
-            // Actually, we can open it natively by passing it to openFile but with a special path format!
-            // Or we just save it locally to a temp folder and open that?
-            // Wait, opening FTP file directly is supported by just setting the editor content, but saving will need to go to FTP!
-            // The system handles saving via activeFilePath. We could prefix the path with `ftp://...`
-            // Let's create an ftp temp path in the workspace.
-            
-            // For now, save it to a `.ftp_cache` local folder?
-            // Wait, I can just use transferFtpToLocal to download to root, then open it!
-            showToast("Abrindo não implementado via cache, enviando para pasta local.");
-            transferFtpToLocal(`ftp://${connId}${path}`, "/");
-        } else {
-            showToast(data.message, "error");
-        }
-    } catch(e) {
-        showToast("Erro ao abrir arquivo.", "error");
-    }
+function ftpOpenFile(connId, path, name) {
+    const normalizedPath = path.startsWith('/') ? path : '/' + path;
+    openFile(`ftp://${connId}${normalizedPath}`, name);
 }
 
 async function transferLocalToFtp(localPathStr, connId, targetDir) {
@@ -701,81 +1018,80 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
 async function transferFtpToLocal(ftpPathStr, targetDir) {
+    return transferMultipleFtpToLocal([ftpPathStr], targetDir);
+}
+
+async function transferMultipleFtpToLocal(ftpPathList, targetDir) {
     try {
-        const urlObj = new URL(ftpPathStr);
-        const connId = urlObj.host;
-        let ftpPath = urlObj.pathname;
-        if (!ftpPath.startsWith('/')) ftpPath = '/' + ftpPath;
-        
-        const formData = new FormData();
-        formData.append("action", "ftp_list_recursive");
-        formData.append("connection_id", connId);
-        formData.append("path", ftpPath);
-        
-        const res = await fetch(getApiUrl(formData.get('action')), { method: 'POST', body: formData });
-        const data = await res.json();
-        
-        if (!data.success) throw new Error(data.message);
-        
-        const filesToTransfer = data.files;
-        if (!filesToTransfer || filesToTransfer.length === 0) {
-            showToast("Nenhum arquivo para transferir.", "info");
-            return;
-        }
-        
-        showToast(`Baixando ${filesToTransfer.length} arquivos...`, "info");
-        
-        let successCount = 0;
-        let errorCount = 0;
-        let processedCount = 0;
-        const totalFiles = filesToTransfer.length;
-        
-        const progressContainer = document.getElementById("upload-progress-container");
-        document.getElementById("modal-upload").classList.add("active");
-        progressContainer.innerHTML = `<h4 style="margin-bottom:10px;">Baixando ${totalFiles} arquivos do FTP...</h4>
-                                       <div id="batch-progress" style="margin-bottom: 10px; font-weight: bold;">Preparando lotes...</div>`;
-        const batchProgressEl = document.getElementById("batch-progress");
-        
-        const ftpPathSegments = ftpPath.split("/").filter(s => s);
-        ftpPathSegments.pop(); // Remove the item's own name to get its parent directory
-        const ftpParentDir = ftpPathSegments.join("/");
-        
-        // Batch files into chunks of 100
-        const batchSize = 100;
-        for (let i = 0; i < totalFiles; i += batchSize) {
-            const batch = filesToTransfer.slice(i, i + batchSize);
-            const batchPayload = [];
-            
-            for (const file of batch) {
-                let relPath = file.path.replace(/\\/g, "/");
-                
-                let finalRelPath = relPath;
-                if (ftpParentDir && relPath.startsWith(ftpParentDir + "/")) {
-                    finalRelPath = relPath.substring(ftpParentDir.length + 1);
-                } else if (ftpParentDir === "" && relPath.startsWith("/")) {
-                    finalRelPath = relPath.substring(1);
-                }
-                
-                let localDestPath = (targetDir === "/" || targetDir === "" ? "" : targetDir) + "/" + finalRelPath;
-                localDestPath = localDestPath.replace(/\/+/g, "/");
-                if (localDestPath.startsWith("/")) localDestPath = localDestPath.substring(1);
-                
-                let fullFtpFilePath = (ftpPath.endsWith(relPath) ? ftpPath : ftpPath + '/' + relPath).replace(/\/+/g, "/");
-                if (filesToTransfer.length === 1) fullFtpFilePath = ftpPath;
-                
-                batchPayload.push({
+        const urls = (ftpPathList || []).filter(u => typeof u === 'string' && u.startsWith('ftp://'));
+        if (!urls.length) return;
+
+        const allFiles = [];
+        let connId = null;
+
+        for (const ftpPathStr of urls) {
+            const urlObj = new URL(ftpPathStr);
+            connId = urlObj.host;
+            let ftpPath = urlObj.pathname;
+            if (!ftpPath.startsWith('/')) ftpPath = '/' + ftpPath;
+
+            const formData = new FormData();
+            formData.append("action", "ftp_list_recursive");
+            formData.append("connection_id", connId);
+            formData.append("path", ftpPath);
+
+            const res = await fetch(getApiUrl(formData.get('action')), { method: 'POST', body: formData });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.message);
+
+            const files = data.files || [];
+            const isFile = Boolean(data.is_file);
+            const itemName = ftpPath.split("/").filter(Boolean).pop() || "";
+
+            for (const file of files) {
+                const relPath = file.path.replace(/\\/g, "/").replace(/^\/+/, "");
+                const fullFtpFilePath = isFile
+                    ? ftpPath
+                    : (ftpPath.replace(/\/+$/, "") + "/" + relPath).replace(/\/+/g, "/");
+                const destRel = isFile ? relPath : (itemName ? `${itemName}/${relPath}` : relPath);
+                let localDestPath = (targetDir === "/" || targetDir === "" ? "" : targetDir) + "/" + destRel;
+                localDestPath = localDestPath.replace(/\/+/g, "/").replace(/^\/+/, "");
+
+                allFiles.push({
                     ftp_path: fullFtpFilePath,
                     local_path: localDestPath
                 });
             }
-            
-            batchProgressEl.innerHTML = `Baixando lote ${Math.floor(i/batchSize) + 1} de ${Math.ceil(totalFiles/batchSize)}... (${processedCount}/${totalFiles})`;
-            
+        }
+
+        if (allFiles.length === 0) {
+            showToast("Nenhum arquivo para transferir.", "info");
+            return;
+        }
+
+        const totalFiles = allFiles.length;
+        showToast(`Baixando ${totalFiles} ${totalFiles === 1 ? 'arquivo' : 'arquivos'}...`, "info");
+
+        let successCount = 0;
+        let errorCount = 0;
+        let processedCount = 0;
+
+        const progressContainer = document.getElementById("upload-progress-container");
+        document.getElementById("modal-upload").classList.add("active");
+        progressContainer.innerHTML = `<h4 style="margin-bottom:10px;">Baixando ${totalFiles} ${totalFiles === 1 ? 'arquivo' : 'arquivos'} do FTP...</h4>
+                                       <div id="batch-progress" style="margin-bottom: 10px; font-weight: bold;">Preparando lotes...</div>`;
+        const batchProgressEl = document.getElementById("batch-progress");
+
+        const batchSize = 100;
+        for (let i = 0; i < totalFiles; i += batchSize) {
+            const batchPayload = allFiles.slice(i, i + batchSize);
+            batchProgressEl.innerHTML = `Baixando lote ${Math.floor(i / batchSize) + 1} de ${Math.ceil(totalFiles / batchSize)}... (${processedCount}/${totalFiles})`;
+
             const tfData = new FormData();
             tfData.append("action", "ftp_transfer_batch_remote");
             tfData.append("connection_id", connId);
             tfData.append("files", JSON.stringify(batchPayload));
-            
+
             try {
                 const trRes = await fetch(getApiUrl(tfData.get('action')), { method: 'POST', body: tfData });
                 const trData = await trRes.json();
@@ -785,20 +1101,20 @@ async function transferFtpToLocal(ftpPathStr, targetDir) {
                         else errorCount++;
                     }
                 } else {
-                    errorCount += batch.length;
+                    errorCount += batchPayload.length;
                 }
             } catch (e) {
-                errorCount += batch.length;
+                errorCount += batchPayload.length;
             }
-            
-            processedCount += batch.length;
+
+            processedCount += batchPayload.length;
             batchProgressEl.innerHTML = `Processado ${processedCount}/${totalFiles}...`;
         }
-        
+
         showToast(`Transferência concluída: ${successCount} sucesso, ${errorCount} erros.`, successCount > 0 ? "success" : "error");
         loadFiles();
         setTimeout(() => closeModal('modal-upload'), 2000);
-        
+
     } catch (e) {
         showToast("Erro na transferência: " + e.message, "error");
     }

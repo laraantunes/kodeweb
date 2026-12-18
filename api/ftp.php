@@ -268,13 +268,14 @@ try {
                     }
                 }
             };
-            if ($fs->isFile($base_path)) {
+            $isFile = $fs->isFile($base_path);
+            if ($isFile) {
                 $items[] = ['name' => basename($base_path), 'path' => basename($base_path)];
             } else {
                 $scan($base_path);
             }
             $fs->close();
-            echo json_encode(['success' => true, 'files' => $items]);
+            echo json_encode(['success' => true, 'files' => $items, 'is_file' => $isFile]);
             break;
 
         case 'ftp_mkdir':
@@ -312,6 +313,74 @@ try {
                 throw new Exception("Erro ao deletar: " . ($err ? $err['message'] : 'Erro desconhecido'));
             }
             echo json_encode(['success' => true]);
+            break;
+
+        case 'ftp_delete_batch':
+            $connection_id = $_POST['connection_id'] ?? '';
+            $items = json_decode($_POST['items'] ?? '[]', true);
+            if (!is_array($items) || empty($items)) {
+                throw new Exception("Nenhum item selecionado para excluir.");
+            }
+
+            // Sort shortest path first so parent directories are processed before children
+            usort($items, function($a, $b) {
+                return strlen((string)($a['path'] ?? '')) <=> strlen((string)($b['path'] ?? ''));
+            });
+
+            $filtered = [];
+            $selectedDirs = [];
+            foreach ($items as $item) {
+                $p = '/' . trim(str_replace('\\', '/', (string)($item['path'] ?? '')), '/');
+                if ($p === '/') continue;
+                $skip = false;
+                foreach ($selectedDirs as $d) {
+                    if (strpos($p, $d . '/') === 0) {
+                        $skip = true;
+                        break;
+                    }
+                }
+                if ($skip) continue;
+                $isDir = !empty($item['is_dir']);
+                if ($isDir) $selectedDirs[] = $p;
+                $filtered[] = ['path' => $p, 'is_dir' => $isDir];
+            }
+
+            if (empty($filtered)) {
+                throw new Exception("Nenhum item válido para excluir.");
+            }
+
+            $fs = connect_remote_fs(get_ftp_connection($connection_id));
+            $delete_recursive = function($dirPath) use (&$delete_recursive, $fs) {
+                foreach ($fs->listDir($dirPath) as $entry) {
+                    $fullPath = rtrim($dirPath, '/') . '/' . ltrim($entry['name'], '/');
+                    if ($entry['is_dir']) $delete_recursive($fullPath);
+                    else $fs->deleteFile($fullPath);
+                }
+                return $fs->removeDir($dirPath);
+            };
+
+            $deleted = 0;
+            $errors = [];
+            foreach ($filtered as $item) {
+                try {
+                    $ok = $item['is_dir'] ? $delete_recursive($item['path']) : $fs->deleteFile($item['path']);
+                    if ($ok) {
+                        $deleted++;
+                    } else {
+                        $errors[] = $item['path'];
+                    }
+                } catch (Exception $ex) {
+                    $errors[] = $item['path'] . ': ' . $ex->getMessage();
+                }
+            }
+            $fs->close();
+
+            echo json_encode([
+                'success' => $deleted > 0 || empty($errors),
+                'deleted' => $deleted,
+                'errors' => $errors,
+                'message' => !empty($errors) ? 'Falha ao excluir alguns itens.' : null
+            ]);
             break;
 
         case 'ftp_rename':

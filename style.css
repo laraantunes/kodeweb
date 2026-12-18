@@ -419,6 +419,67 @@ body {
     color: var(--text-active);
 }
 
+.tree-row.ftp-selected {
+    background-color: var(--bg-active);
+    color: var(--text-active);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ftp-select-cb {
+    margin: 0 6px 0 0;
+    cursor: pointer;
+    accent-color: var(--accent);
+    opacity: 0.35;
+    transition: opacity 0.15s;
+    flex-shrink: 0;
+}
+
+.tree-row:hover .ftp-select-cb,
+.tree-row.ftp-selected .ftp-select-cb,
+.ftp-has-selection .ftp-select-cb {
+    opacity: 1;
+}
+
+.ftp-selection-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    background: var(--bg-active);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    font-size: 13px;
+}
+
+.ftp-selection-bar.hidden {
+    display: none;
+}
+
+.ftp-selection-count {
+    font-weight: 600;
+    color: var(--text-active);
+}
+
+.ftp-selection-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.ftp-btn-danger {
+    color: var(--accent-error);
+    border-color: var(--accent-error);
+}
+
+.ftp-btn-danger:hover {
+    background-color: var(--accent-error);
+    color: #fff;
+}
+
 .tree-row.drag-over {
     background-color: rgba(255, 255, 255, 0.1);
     outline: 1px dashed var(--accent);
@@ -1779,6 +1840,7 @@ body {
     #panel-bottom .sidebar-header > div:first-child > span:first-child { display: none; }
     .tab-close { font-size: 18px; padding: 0 4px; }
     .tree-context-menu-btn { opacity: 1 !important; display: inline-flex !important; }
+    .ftp-select-cb { opacity: 0.85; }
     .tree-context-menu-item { padding: 12px 16px; }
     .action-icon-btn { padding: 6px 8px; font-size: 16px; }
     .sidebar-view-tab { padding: 10px 0; font-size: 13px; }

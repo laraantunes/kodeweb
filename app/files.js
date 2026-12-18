@@ -165,12 +165,21 @@ function showTreeContextMenu(e, path, name, isDir) {
         }, true);
     }
 
+    const openItem = document.getElementById('ctx-open');
+    if (openItem) openItem.style.display = 'none';
+    const downloadItem = document.getElementById('ctx-download');
+    if (downloadItem) downloadItem.style.display = 'none';
+
     const uploadItem = document.getElementById('ctx-upload');
     const newFileItem = document.getElementById('ctx-new-file');
     const newFolderItem = document.getElementById('ctx-new-folder');
     const compareSelectItem = document.getElementById('ctx-compare-select');
     const compareWithItem = document.getElementById('ctx-compare-with');
     const compareActiveItem = document.getElementById('ctx-compare-active');
+    const renameItem = document.getElementById('ctx-rename');
+    const deleteItem = document.getElementById('ctx-delete');
+    if (renameItem) { renameItem.style.display = 'flex'; renameItem.textContent = '✏️ Renomear'; }
+    if (deleteItem) { deleteItem.style.display = 'flex'; deleteItem.textContent = '❌ Excluir'; }
     
     if (isDir) {
         uploadItem.style.display = 'flex';

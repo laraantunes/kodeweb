@@ -96,9 +96,25 @@ function initUploadEvents() {
                 }
             }
             
+            const ftpItemsJson = dt.getData('application/x-kodeweb-ftp-items');
+            if (ftpItemsJson) {
+                try {
+                    const urls = JSON.parse(ftpItemsJson);
+                    if (Array.isArray(urls) && urls.length > 0) {
+                        transferMultipleFtpToLocal(urls, targetPath);
+                        return;
+                    }
+                } catch (err) {}
+            }
+
             const ftpData = dt.getData('text/plain');
             if (ftpData && ftpData.startsWith('ftp://')) {
-                transferFtpToLocal(ftpData, targetPath);
+                const urls = ftpData.split(/\r?\n/).map(s => s.trim()).filter(s => s.startsWith('ftp://'));
+                if (urls.length > 1) {
+                    transferMultipleFtpToLocal(urls, targetPath);
+                } else {
+                    transferFtpToLocal(urls[0], targetPath);
+                }
                 return;
             }
             
