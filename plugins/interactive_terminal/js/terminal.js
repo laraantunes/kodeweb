@@ -65,14 +65,17 @@
         return idx > 0 ? norm.slice(0, idx) : '';
     }
 
-    function buildWsUrl(ticket) {
+    // port: the one api.php chose for this install (28422 unless another KodeWeb on this
+    // computer already holds it). Over https the .htaccess proxy takes it in the path.
+    function buildWsUrl(ticket, port) {
+        port = parseInt(port, 10) || 28422;
         const host = window.location.hostname || '127.0.0.1';
         const wsProtocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-        let wsUrl = `${wsProtocol}://${host}:28422`;
+        let wsUrl = `${wsProtocol}://${host}:${port}`;
         if (window.location.protocol === 'https:') {
             let pathname = window.location.pathname.replace(/\/[^\/]*$/, '');
             if (pathname === '/') pathname = '';
-            wsUrl = `${wsProtocol}://${window.location.host}${pathname}/ws-terminal`;
+            wsUrl = `${wsProtocol}://${window.location.host}${pathname}/ws-terminal` + (port === 28422 ? '' : `/${port}`);
         }
         return wsUrl + (wsUrl.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(ticket);
     }
@@ -215,7 +218,7 @@
 
             setStatus('Conectando...', 'var(--text-muted)');
 
-            const ws = new WebSocket(buildWsUrl(startRes.ticket || ''));
+            const ws = new WebSocket(buildWsUrl(startRes.ticket || '', startRes.port));
             socket = ws;
 
             ws.onopen = () => {

@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log"
@@ -348,10 +349,8 @@ func handleWS(root string, w http.ResponseWriter, r *http.Request) {
 			cols := clampCols(msg.Cols)
 			rows := clampRows(msg.Rows)
 
+			// The SSH connection comes only from the ticket, which a logged-in session created.
 			connID := ticket.ConnectionID
-			if connID == "" {
-				connID = msg.ConnectionID
-			}
 
 			if connID != "" {
 				if !reConnID.MatchString(connID) {
@@ -529,13 +528,28 @@ func handleWS(root string, w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	root := kodewebRoot()
-	addr := "0.0.0.0:28422"
-	if os.Getenv("KODEWEB_DESKTOP") == "1" {
-		addr = "127.0.0.1:28422"
+	// lib.php passes the port: the first free one from 28422 that no other KodeWeb install uses.
+	port := flag.Int("port", 28422, "porta do servidor WebSocket")
+	flag.Parse()
+	if *port < 1024 || *port > 65535 {
+		*port = 28422
 	}
 
+	root := kodewebRoot()
+	host := "0.0.0.0"
+	if os.Getenv("KODEWEB_DESKTOP") == "1" {
+		host = "127.0.0.1"
+	}
+	addr := fmt.Sprintf("%s:%d", host, *port)
+
 	mux := http.NewServeMux()
+	// lib.php checks this before reusing the port, so another install's server is skipped.
+	mux.HandleFunc("/kw-instance", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := os.ReadFile(filepath.Join(dataDir(root), "terminal_instance"))
+		w.Header().Set("Content-Type", "text/plain")
+		w.Header().Set("Connection", "close")
+		fmt.Fprint(w, "kw-instance:"+strings.TrimSpace(string(id))+" go")
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		handleWS(root, w, r)
 	})

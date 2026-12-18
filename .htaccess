@@ -27,6 +27,10 @@ Options -Indexes
     RewriteEngine On
     
     # Proxy reverso para o WebSocket (evita bloqueio da porta 8080 e resolve SSL)
+    # Outra instalação do KodeWeb no mesmo servidor pode usar a 28422: a porta vem no caminho (só 28423–28431)
+    RewriteCond %{HTTP:Upgrade} websocket [NC]
+    RewriteCond %{HTTP:Connection} upgrade [NC]
+    RewriteRule ^ws-terminal/(2842[3-9]|2843[01])(/.*)?$ "ws://127.0.0.1:$1$2" [P,L]
     RewriteCond %{HTTP:Upgrade} websocket [NC]
     RewriteCond %{HTTP:Connection} upgrade [NC]
     RewriteRule ^ws-terminal/?(.*) "ws://127.0.0.1:28422/$1" [P,L]

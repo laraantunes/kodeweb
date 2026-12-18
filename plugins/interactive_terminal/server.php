@@ -10,6 +10,8 @@ use Ratchet\ConnectionInterface;
 use Ratchet\Server\IoServer;
 use Ratchet\Http\HttpServer;
 use Ratchet\WebSocket\WsServer;
+use Ratchet\Http\HttpServerInterface;
+use Psr\Http\Message\RequestInterface;
 use React\EventLoop\Loop;
 
 require dirname(dirname(__DIR__)) . '/vendor/autoload.php';
@@ -101,7 +103,8 @@ class TerminalServer implements MessageComponentInterface {
             $ticket = $this->tickets[$from->resourceId] ?? [];
             $cols = max(20, min(500, (int)($data['cols'] ?? 120)));
             $rows = max(5, min(200, (int)($data['rows'] ?? 30)));
-            $connId = !empty($ticket['connection_id']) ? (string)$ticket['connection_id'] : (string)($data['connection_id'] ?? '');
+            // The SSH connection comes only from the ticket, which a logged-in session created.
+            $connId = (string)($ticket['connection_id'] ?? '');
 
             // Check for SSH Connection
             if ($connId !== '') {
@@ -529,13 +532,65 @@ class TerminalServer implements MessageComponentInterface {
     }
 }
 
-$port = 28422;
-// Desktop app: only this computer. Web installs keep 0.0.0.0 (the browser connects to host:28422 over http).
+/**
+ * Answers GET /kw-instance with this install's id (plugins/interactive_terminal/lib.php checks
+ * it before using the port); every other request goes on to the WebSocket server.
+ */
+class InstanceRoute implements HttpServerInterface {
+    private $ws;
+    private $idFile;
+    private $probes;
+
+    public function __construct(HttpServerInterface $ws, string $idFile) {
+        $this->ws = $ws;
+        $this->idFile = $idFile;
+        $this->probes = new \SplObjectStorage;
+    }
+
+    public function onOpen(ConnectionInterface $conn, RequestInterface $request = null) {
+        if ($request && $request->getUri()->getPath() === '/kw-instance') {
+            $this->probes->attach($conn);
+            $body = 'kw-instance:' . trim((string)@file_get_contents($this->idFile)) . ' php';
+            $conn->send("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " . strlen($body) . "\r\nConnection: close\r\n\r\n" . $body);
+            $conn->close();
+            return;
+        }
+        $this->ws->onOpen($conn, $request);
+    }
+
+    public function onMessage(ConnectionInterface $from, $msg) {
+        if (!$this->probes->contains($from)) $this->ws->onMessage($from, $msg);
+    }
+
+    public function onClose(ConnectionInterface $conn) {
+        if ($this->probes->contains($conn)) {
+            $this->probes->detach($conn);
+            return;
+        }
+        $this->ws->onClose($conn);
+    }
+
+    public function onError(ConnectionInterface $conn, \Exception $e) {
+        if ($this->probes->contains($conn)) {
+            $conn->close();
+            return;
+        }
+        $this->ws->onError($conn, $e);
+    }
+}
+
+// Port from lib.php (the first free one from 28422 that no other install is using).
+$port = (int)($argv[1] ?? 0);
+if ($port < 1024 || $port > 65535) $port = 28422;
+// Desktop app: only this computer. Web installs keep 0.0.0.0 (the browser connects to host:port over http).
 $address = kw_is_desktop() ? '127.0.0.1' : '0.0.0.0';
 $server = IoServer::factory(
     new HttpServer(
-        new WsServer(
-            new TerminalServer()
+        new InstanceRoute(
+            new WsServer(
+                new TerminalServer()
+            ),
+            kw_data_dir() . DIRECTORY_SEPARATOR . 'terminal_instance'
         )
     ),
     $port,

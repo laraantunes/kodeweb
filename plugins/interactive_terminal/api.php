@@ -87,106 +87,8 @@ if ($action === 'start') {
         throw new Exception('O executável pty-server.exe (ConPTY) não foi encontrado em plugins/interactive_terminal/. No Windows, Antigravity e Claude Code precisam do servidor PTY real.');
     }
 
-    $port = 28422;
-    $host = '127.0.0.1';
-
-    $running = false;
-    $conn = @fsockopen($host, $port, $errno, $errstr, 1);
-    if (is_resource($conn)) {
-        fclose($conn);
-        $running = true;
-    }
-
-    if (!$running) {
-        $pidFile = kw_data_dir() . DIRECTORY_SEPARATOR . 'terminal_server.pid';
-
-        if ($isWin) {
-            $psQuote = static function ($v) {
-                return "'" . str_replace("'", "''", $v) . "'";
-            };
-
-            if ($hasGoExe) {
-                $psCommand = '$p = Start-Process -FilePath ' . $psQuote($goExe) . ' -WorkingDirectory ' . $psQuote($rootDir) . ' -WindowStyle Hidden -PassThru; $p.Id';
-            } else {
-                $serverScript = $pluginDir . DIRECTORY_SEPARATOR . 'server.php';
-                $phpBin = 'php';
-                if (defined('PHP_BINARY') && PHP_BINARY !== '' && strpos(strtolower(PHP_BINARY), 'lsphp') === false && strpos(strtolower(PHP_BINARY), 'php-fpm') === false) {
-                    $phpBin = PHP_BINARY;
-                }
-                $phpArgs = [];
-                if (stripos(basename($phpBin), 'frankenphp') === 0) {
-                    $sibling = dirname($phpBin) . DIRECTORY_SEPARATOR . 'php.exe';
-                    if (is_file($sibling)) {
-                        $phpBin = $sibling;
-                    } else {
-                        $phpArgs[] = 'php-cli';
-                    }
-                }
-                $phpArgs[] = $serverScript;
-                $psArgs = implode(',', array_map(static function ($a) use ($psQuote) {
-                    return $psQuote('"' . $a . '"');
-                }, $phpArgs));
-                $psCommand = '$p = Start-Process -FilePath ' . $psQuote($phpBin) . ' -ArgumentList ' . $psArgs . ' -WindowStyle Hidden -PassThru; $p.Id';
-            }
-
-            $utf16 = function_exists('mb_convert_encoding')
-                ? mb_convert_encoding($psCommand, 'UTF-16LE', 'UTF-8')
-                : iconv('UTF-8', 'UTF-16LE', $psCommand);
-            $encoded = base64_encode($utf16);
-            $pid = trim((string)shell_exec('powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' . $encoded));
-            if (ctype_digit($pid)) {
-                @file_put_contents($pidFile, $pid);
-            }
-        } else {
-            $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
-            if (in_array('shell_exec', $disabled, true)) {
-                throw new Exception('A hospedagem bloqueia a função shell_exec. O terminal interativo não pode ser iniciado.');
-            }
-
-            $serverScript = $pluginDir . DIRECTORY_SEPARATOR . 'server.php';
-            $phpBin = 'php';
-            if (defined('PHP_BINARY') && PHP_BINARY !== '' && strpos(strtolower(PHP_BINARY), 'lsphp') === false && strpos(strtolower(PHP_BINARY), 'php-fpm') === false) {
-                $phpBin = PHP_BINARY;
-            }
-            $phpArgs = [];
-            if (stripos(basename($phpBin), 'frankenphp') === 0) {
-                $sibling = dirname($phpBin) . DIRECTORY_SEPARATOR . 'php';
-                if (is_file($sibling)) {
-                    $phpBin = $sibling;
-                } else {
-                    $phpArgs[] = 'php-cli';
-                }
-            }
-            $phpArgs[] = $serverScript;
-
-            $logFile = kw_data_dir() . DIRECTORY_SEPARATOR . 'terminal_server.log';
-            if (!is_writable(dirname($logFile))) {
-                throw new Exception('Sem permissão de escrita para gerar log do terminal.');
-            }
-
-            $cmd = 'nohup ' . escapeshellarg($phpBin) . ' ' . implode(' ', array_map('escapeshellarg', $phpArgs)) . ' > ' . escapeshellarg($logFile) . ' 2>&1 & echo $!';
-            $pid = trim((string)shell_exec($cmd));
-            if ($pid === '') {
-                throw new Exception('Não foi possível iniciar o processo do terminal em background. Verifique se nohup está disponível.');
-            }
-            @file_put_contents($pidFile, $pid);
-        }
-
-        // Wait up to ~5s for port 28422 to open
-        $started = false;
-        for ($i = 0; $i < 20; $i++) {
-            usleep(250000);
-            $probe = @fsockopen($host, $port, $errno, $errstr, 1);
-            if (is_resource($probe)) {
-                fclose($probe);
-                $started = true;
-                break;
-            }
-        }
-        if (!$started) {
-            throw new Exception('O servidor do terminal não iniciou na porta ' . $port . ($isWin ? '.' : '. Veja data/terminal_server.log.'));
-        }
-    }
+    require_once __DIR__ . '/lib.php';
+    $port = kw_iterm_ensure_server($hasGoExe);
 
     $ticket = $createTicket([
         'preset' => $preset,
@@ -200,6 +102,7 @@ if ($action === 'start') {
         'ticket' => $ticket,
         'preset' => $preset,
         'cwd' => $cwd,
+        'port' => $port,
         'has_pty' => !$isWin || $hasGoExe,
     ];
 }
