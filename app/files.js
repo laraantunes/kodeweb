@@ -133,6 +133,36 @@ function toggleFolder(row, subUl) {
     }
 }
 
+function copyPathToClipboard(path) {
+    const normalized = String(path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const done = () => {
+        if (typeof showToast === 'function') showToast('Caminho copiado.', 'success');
+    };
+    const fail = () => {
+        if (typeof showToast === 'function') showToast('Não foi possível copiar o caminho.', 'error');
+    };
+
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(normalized).then(done).catch(fail);
+        return;
+    }
+
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = normalized;
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) done(); else fail();
+    } catch (_) {
+        fail();
+    }
+}
+
 function showTreeContextMenu(e, path, name, isDir) {
     let menu = document.getElementById('tree-context-menu');
     if (!menu) {
@@ -148,6 +178,7 @@ function showTreeContextMenu(e, path, name, isDir) {
             <div class="tree-context-menu-item" id="ctx-compare-with" style="display: none;">↔️ Comparar com selecionado</div>
             <div class="tree-context-menu-item" id="ctx-compare-active" style="display: none;">↔️ Comparar com aba ativa</div>
             <div id="ctx-plugin-items"></div>
+            <div class="tree-context-menu-item" id="ctx-copy-path">📋 Copiar caminho</div>
             <div class="tree-context-menu-item" id="ctx-rename">✏️ Renomear</div>
             <div class="tree-context-menu-item danger" id="ctx-delete">❌ Excluir</div>
         `;
@@ -178,6 +209,20 @@ function showTreeContextMenu(e, path, name, isDir) {
     const compareActiveItem = document.getElementById('ctx-compare-active');
     const renameItem = document.getElementById('ctx-rename');
     const deleteItem = document.getElementById('ctx-delete');
+    let copyPathItem = document.getElementById('ctx-copy-path');
+    if (!copyPathItem) {
+        copyPathItem = document.createElement('div');
+        copyPathItem.className = 'tree-context-menu-item';
+        copyPathItem.id = 'ctx-copy-path';
+        copyPathItem.textContent = '📋 Copiar caminho';
+        if (renameItem) menu.insertBefore(copyPathItem, renameItem);
+        else menu.appendChild(copyPathItem);
+    }
+    copyPathItem.style.display = 'flex';
+    copyPathItem.onclick = () => {
+        menu.classList.remove('active');
+        copyPathToClipboard(path);
+    };
     if (renameItem) { renameItem.style.display = 'flex'; renameItem.textContent = '✏️ Renomear'; }
     if (deleteItem) { deleteItem.style.display = 'flex'; deleteItem.textContent = '❌ Excluir'; }
     

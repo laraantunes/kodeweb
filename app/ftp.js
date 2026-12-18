@@ -544,7 +544,7 @@ function showFtpContextMenu(e, connId, path, name, isDir) {
     }
 
     // Hide local-tree-only items if they exist in the shared context menu
-    ["ctx-compare-select", "ctx-compare-with", "ctx-compare-active"].forEach(id => {
+    ["ctx-compare-select", "ctx-compare-with", "ctx-compare-active", "ctx-copy-path"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = "none";
     });
