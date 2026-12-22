@@ -1,7 +1,7 @@
 name: .env lado a lado
 icon: "🔑"
-description: "Compara o .env de um projeto com o .env.example: chaves que faltam, que sobram e valores diferentes. Senhas e chaves ficam ocultas até clicar, e as que faltam podem ser copiadas para o .env."
-version: 1.0.0
+description: "Compara o .env de um projeto com o .env.example ou qualquer outro arquivo .env.* (podendo criar novos arquivos .env): chaves que faltam, que sobram e valores diferentes. Senhas e chaves ficam ocultas até clicar, e as que faltam podem ser copiadas."
+version: 1.1.0
 creator: Laralabs
 js:
   - js/env_compare.js
