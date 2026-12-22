@@ -14,9 +14,9 @@
             Caminho selecionado: <span id="save-as-selected-path" style="color: var(--accent);">/</span>
         </div>
         
-        <div class="form-actions" style="display: flex; justify-content: space-between;">
-            <button type="button" class="btn" onclick="executeSaveAsDownload()">Fazer Download Local</button>
-            <div>
+        <div class="form-actions save-as-actions">
+            <button type="button" class="btn save-as-download-btn" onclick="executeSaveAsDownload()">Fazer Download Local</button>
+            <div class="save-as-actions-right">
                 <button type="button" class="btn" onclick="closeModal('modal-save-as')">Cancelar</button>
                 <button type="button" class="btn btn-primary" onclick="executeSaveAs()">Salvar no Workspace</button>
             </div>
