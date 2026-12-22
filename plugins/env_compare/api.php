@@ -1,12 +1,12 @@
 <?php
-// .env lado a lado: compares any two .env* files in a project, can create new .env* files,
-// and can append missing keys from the right file into the left file.
+// .env lado a lado: compares any two .env* files (same project or across projects),
+// can create new .env* files, and can append missing keys from the right file into the left file.
 if (!defined('KODEWEB_PLUGIN_API')) { http_response_code(403); exit; }
 
 $example_name = basename((string)($plugin_settings['example'] ?? '.env.example')) ?: '.env.example';
 
-$env_project = function () {
-    $rel = trim(str_replace('\\', '/', (string)($_POST['project'] ?? '')), '/');
+$env_resolve_project = function ($raw) {
+    $rel = trim(str_replace('\\', '/', (string)$raw), '/');
     $abs = get_absolute_path($rel);
     if (!is_dir($abs)) throw new Exception('Pasta não encontrada.');
     return [$rel, $abs];
@@ -71,8 +71,13 @@ switch ($action) {
     case 'projects':
         $root = rtrim(WORKSPACE_ROOT, '/\\');
         $found = [];
-        $check = function ($dir, $rel) use (&$found, $env_list_files) {
-            if (count($env_list_files($dir)) > 0) $found[] = $rel;
+        $all_files = [];
+        $check = function ($dir, $rel) use (&$found, &$all_files, $env_list_files) {
+            $list = $env_list_files($dir);
+            if (count($list) > 0) {
+                $found[] = $rel;
+                $all_files[$rel] = $list;
+            }
         };
         $check($root, '');
         foreach (glob($root . '/*', GLOB_ONLYDIR) ?: [] as $d) {
@@ -82,25 +87,37 @@ switch ($action) {
                 $check($d2, basename($d) . '/' . basename($d2));
             }
         }
-        return ['projects' => $found, 'workspace' => basename($root), 'example' => $example_name];
+        return [
+            'projects' => $found,
+            'all_files' => $all_files,
+            'workspace' => basename($root),
+            'example' => $example_name,
+        ];
 
     case 'compare':
-        [$rel, $abs] = $env_project();
-        $files = $env_list_files($abs);
+        [$left_rel, $left_abs] = $env_resolve_project($_POST['project'] ?? '');
+        $right_project_param = array_key_exists('right_project', $_POST) ? $_POST['right_project'] : $left_rel;
+        [$right_rel, $right_abs] = $env_resolve_project($right_project_param);
+
+        $left_files = $env_list_files($left_abs);
+        $right_files = $env_list_files($right_abs);
+
         $left_name = $env_safe_name($_POST['left'] ?? '', '.env');
         $right_raw = trim((string)($_POST['right'] ?? ''));
         if ($right_raw !== '') {
             $right_name = $env_safe_name($right_raw);
-        } elseif (in_array($example_name, $files, true) && $example_name !== $left_name) {
+        } elseif ($right_rel !== $left_rel && in_array('.env', $right_files, true)) {
+            $right_name = '.env';
+        } elseif (in_array($example_name, $right_files, true) && ($right_rel !== $left_rel || $example_name !== $left_name)) {
             $right_name = $example_name;
         } else {
-            $other = array_values(array_filter($files, fn ($f) => $f !== $left_name));
+            $other = array_values(array_filter($right_files, fn ($f) => $right_rel !== $left_rel || $f !== $left_name));
             $right_name = $other[0] ?? $example_name;
         }
 
-        $env = $env_parse($abs . '/' . $left_name);
-        $example = $env_parse($abs . '/' . $right_name);
-        if ($env === null && $example === null) throw new Exception("Não há $left_name nem $right_name nesta pasta.");
+        $env = $env_parse($left_abs . '/' . $left_name);
+        $example = $env_parse($right_abs . '/' . $right_name);
+        if ($env === null && $example === null) throw new Exception("Não há $left_name nem $right_name nas pastas selecionadas.");
         $keys = array_unique(array_merge(array_keys($env ?? []), array_keys($example ?? [])));
         $rows = [];
         foreach ($keys as $k) {
@@ -113,30 +130,41 @@ switch ($action) {
                 'example' => $x ? $x[0] : null, 'example_line' => $x ? $x[1] : null,
             ];
         }
-        $base = $rel === '' ? '' : $rel . '/';
+        $left_base = $left_rel === '' ? '' : $left_rel . '/';
+        $right_base = $right_rel === '' ? '' : $right_rel . '/';
         return [
             'rows' => $rows,
-            'files' => $files,
+            'files' => $left_files,
+            'right_files' => $right_files,
+            'left_project' => $left_rel,
+            'right_project' => $right_rel,
             'left' => $left_name,
             'right' => $right_name,
             'has_env' => $env !== null,
             'has_example' => $example !== null,
-            'env_path' => $base . $left_name,
-            'example_path' => $base . $right_name,
+            'env_path' => $left_base . $left_name,
+            'example_path' => $right_base . $right_name,
             'example' => $right_name,
         ];
 
     case 'add_missing':
         // Appends the right file's lines for keys the left file lacks (creates left from right if absent).
-        [$rel, $abs] = $env_project();
+        [$left_rel, $left_abs] = $env_resolve_project($_POST['project'] ?? '');
+        $right_project_param = array_key_exists('right_project', $_POST) ? $_POST['right_project'] : $left_rel;
+        [$right_rel, $right_abs] = $env_resolve_project($right_project_param);
+
         $left_name = $env_safe_name($_POST['left'] ?? '', '.env');
         $right_name = $env_safe_name($_POST['right'] ?? '', $example_name);
-        $example = $env_parse($abs . '/' . $right_name);
-        if ($example === null) throw new Exception("Não há $right_name nesta pasta.");
-        $envFile = $abs . '/' . $left_name;
+        $right_label = $right_rel !== $left_rel
+            ? (($right_rel === '' ? '(raiz)' : $right_rel) . '/' . $right_name)
+            : $right_name;
+
+        $example = $env_parse($right_abs . '/' . $right_name);
+        if ($example === null) throw new Exception("Não há $right_label.");
+        $envFile = $left_abs . '/' . $left_name;
         if (!is_file($envFile)) {
-            if (!copy($abs . '/' . $right_name, $envFile)) throw new Exception("Não foi possível criar o $left_name.");
-            return ['created' => true, 'added' => count($example), 'left' => $left_name, 'right' => $right_name];
+            if (!copy($right_abs . '/' . $right_name, $envFile)) throw new Exception("Não foi possível criar o $left_name.");
+            return ['created' => true, 'added' => count($example), 'left' => $left_name, 'right' => $right_label];
         }
         $env = $env_parse($envFile) ?? [];
         $want = json_decode((string)($_POST['keys'] ?? '[]'), true) ?: [];
@@ -144,15 +172,15 @@ switch ($action) {
         foreach ($want as $k) {
             if (isset($example[$k]) && !isset($env[$k])) $lines[] = $example[$k][2];
         }
-        if (!$lines) return ['added' => 0, 'left' => $left_name, 'right' => $right_name];
+        if (!$lines) return ['added' => 0, 'left' => $left_name, 'right' => $right_label];
         $current = (string)file_get_contents($envFile);
         $eol = strpos($current, "\r\n") !== false ? "\r\n" : "\n";
         $prefix = ($current === '' || substr($current, -1) === "\n") ? '' : $eol;
-        file_put_contents($envFile, $current . $prefix . $eol . '# Vindas do ' . $right_name . ' (KodeWeb, ' . date('d/m/Y') . ')' . $eol . implode($eol, $lines) . $eol);
-        return ['added' => count($lines), 'left' => $left_name, 'right' => $right_name];
+        file_put_contents($envFile, $current . $prefix . $eol . '# Vindas do ' . $right_label . ' (KodeWeb, ' . date('d/m/Y') . ')' . $eol . implode($eol, $lines) . $eol);
+        return ['added' => count($lines), 'left' => $left_name, 'right' => $right_label];
 
     case 'create_env':
-        [$rel, $abs] = $env_project();
+        [$rel, $abs] = $env_resolve_project($_POST['project'] ?? '');
         $name = $env_safe_name($_POST['name'] ?? '');
         $target = $abs . '/' . $name;
         if (is_file($target)) {
