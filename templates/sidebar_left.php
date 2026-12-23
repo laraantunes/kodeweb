@@ -34,7 +34,7 @@
         </div>
     </div>
     <div class="panel-content" style="display: flex; flex-direction: column;">
-        <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding: 5px 10px; background: rgba(0,0,0,0.1); user-select: none;">
+        <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding: 5px 10px; background: var(--well, rgba(0,0,0,0.1)); user-select: none;">
             <div id="workspace-path-display" title="Carregando..." style="flex: 1; font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; padding-right: 5px;" oncontextmenu="openWorkspaceContextMenu(event)" ondblclick="openWorkspaceOptions(event)">
                 Carregando workspace...
             </div>

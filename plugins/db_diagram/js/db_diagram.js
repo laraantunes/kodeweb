@@ -18,7 +18,7 @@
         return {
             box: v('--bg-secondary', '#1d0c2c'), head: v('--bg-active', '#2c1540'), border: v('--border-color', '#3a2350'),
             text: v('--text-primary', '#e6dcf2'), muted: v('--text-muted', '#9a8cae'), accent: v('--accent', '#b14cff'),
-            pk: '#ffc75e', fk: '#8cc8ff', bg: v('--bg-primary', '#0b0114')
+            pk: v('--ink-amber', '#ffc75e'), fk: v('--ink-blue', '#8cc8ff'), bg: v('--bg-primary', '#0b0114')
         };
     }
 
@@ -503,6 +503,8 @@
         draw();
         if (!keepView) fit();
     }
+
+    document.addEventListener('kodeweb-theme', () => { if (st.el && st.el.isConnected && st.data) draw(); });
 
     function renderTab(container) {
         container.innerHTML = `

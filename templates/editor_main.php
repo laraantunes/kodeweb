@@ -69,7 +69,7 @@
 <!-- Image Preview Container -->
 <div id="image-preview-container" class="hidden" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background-color: var(--bg-primary); z-index: 5; overflow: auto;">
     <div style="padding: 20px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100%;">
-        <img id="image-preview-element" src="" style="max-width: 100%; max-height: calc(100vh - 150px); object-fit: contain; box-shadow: 0 4px 20px rgba(0,0,0,0.5); border-radius: 4px; background-image: repeating-linear-gradient(45deg, #1d0c2c 25%, transparent 25%, transparent 75%, #1d0c2c 75%, #1d0c2c), repeating-linear-gradient(45deg, #1d0c2c 25%, #0b0114 25%, #0b0114 75%, #1d0c2c 75%, #1d0c2c); background-position: 0 0, 10px 10px; background-size: 20px 20px;">
+        <img id="image-preview-element" src="" style="max-width: 100%; max-height: calc(100vh - 150px); object-fit: contain; box-shadow: 0 4px 20px rgb(var(--shadow-rgb, 0 0 0) / calc(0.5 * var(--shadow-k, 1))); border-radius: 4px; background-image: repeating-linear-gradient(45deg, var(--paper-2, #1d0c2c) 25%, transparent 25%, transparent 75%, var(--paper-2, #1d0c2c) 75%, var(--paper-2, #1d0c2c)), repeating-linear-gradient(45deg, var(--paper-2, #1d0c2c) 25%, var(--paper-1, #0b0114) 25%, var(--paper-1, #0b0114) 75%, var(--paper-2, #1d0c2c) 75%, var(--paper-2, #1d0c2c)); background-position: 0 0, 10px 10px; background-size: 20px 20px;">
         <div id="image-preview-info" style="margin-top: 15px; color: var(--text-muted); font-size: 12px; font-family: var(--font-mono);"></div>
     </div>
 </div>
@@ -85,6 +85,6 @@
 </div>
 
 <!-- Floating Markdown Toggle Button -->
-<button id="md-toggle-btn" class="hidden" onclick="toggleMdPreview()" style="position: absolute; top: 15px; right: 25px; z-index: 6; background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--text-primary); padding: 5px 10px; border-radius: 4px; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.3); font-size: 12px; display: flex; align-items: center; gap: 5px; transition: all 0.2s;">
+<button id="md-toggle-btn" class="hidden" onclick="toggleMdPreview()" style="position: absolute; top: 15px; right: 25px; z-index: 6; background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--text-primary); padding: 5px 10px; border-radius: 4px; cursor: pointer; box-shadow: 0 2px 5px rgb(var(--shadow-rgb, 0 0 0) / calc(0.3 * var(--shadow-k, 1))); font-size: 12px; display: flex; align-items: center; gap: 5px; transition: all 0.2s;">
     <span>👁️</span> Preview
 </button>

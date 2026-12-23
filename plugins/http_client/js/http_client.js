@@ -298,7 +298,7 @@
     function renderEmpty() {
         const main = st.pane.querySelector('.kw-http-main');
         main.innerHTML = `<div class="kw-http-empty">
-            Clique no <b style="color:#7ee2a8">▶</b> da margem ou aperte <code>Ctrl+Enter</code> numa requisição. Formato:
+            Clique no <b style="color:var(--ink-green, #7ee2a8)">▶</b> da margem ou aperte <code>Ctrl+Enter</code> numa requisição. Formato:
 <pre>@baseUrl = http://localhost/api
 
 ### Listar

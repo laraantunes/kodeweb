@@ -43,6 +43,22 @@
     // Pré-carrega em background
     ensureXtermLoaded().catch(() => {});
 
+    // Terminal colours for the interface theme. In the light one the 16 ANSI colours are darker, and
+    // xterm adjusts any other colour a program picks for a dark background (minimumContrastRatio).
+    const isLightTheme = () => !!(window.KodeWebTheme && KodeWebTheme.isLight());
+    const xtermContrast = () => isLightTheme() ? 4.5 : 1;
+    function xtermTheme() {
+        if (!isLightTheme()) return { background: '#0d0f14', foreground: '#f8f8f2' };
+        return {
+            background: '#faf8fc', foreground: '#1f1730', cursor: '#8a00bd', cursorAccent: '#ffffff',
+            selectionBackground: 'rgba(138, 0, 189, .2)',
+            black: '#1f1730', red: '#b91c1c', green: '#15752f', yellow: '#8a5200',
+            blue: '#1d5fc2', magenta: '#a21caf', cyan: '#0e7490', white: '#6b6279',
+            brightBlack: '#6b6279', brightRed: '#dc2626', brightGreen: '#15803d', brightYellow: '#a65f00',
+            brightBlue: '#2563eb', brightMagenta: '#be185d', brightCyan: '#0369a1', brightWhite: '#453c55'
+        };
+    }
+
     function getActiveDirPath() {
         try {
             const tab = typeof KodeWeb.activeTab === 'function' ? KodeWeb.activeTab() : null;
@@ -132,6 +148,14 @@
             });
         }
 
+        // Follows the interface theme while the terminal is open
+        document.addEventListener('kodeweb-theme', () => {
+            if (containerEl) containerEl.style.background = xtermTheme().background;
+            if (!terminal) return;
+            terminal.options.theme = xtermTheme();
+            terminal.options.minimumContrastRatio = xtermContrast();
+        });
+
         async function initXterm() {
             if (terminal) return true;
             try {
@@ -144,10 +168,8 @@
 
             terminal = new window.Terminal({
                 cursorBlink: true,
-                theme: {
-                    background: '#0d0f14',
-                    foreground: '#f8f8f2'
-                },
+                theme: xtermTheme(),
+                minimumContrastRatio: xtermContrast(),
                 fontFamily: 'Consolas, "Cascadia Code", "Courier New", monospace',
                 fontSize: 14
             });
@@ -281,7 +303,7 @@
             title: config.title,
             render(container) {
                 containerEl = container;
-                container.style.background = '#0d0f14';
+                container.style.background = xtermTheme().background;
                 container.style.display = 'flex';
                 container.style.flexDirection = 'column';
                 container.innerHTML = `

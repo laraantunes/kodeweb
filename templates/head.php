@@ -5,11 +5,13 @@
     <!-- Favicon link -->
     <link rel="icon" type="image/svg+xml" href="logo.svg">
     <link rel="stylesheet" href="<?= kw_asset('style.css') ?>">
+    <link rel="stylesheet" href="<?= kw_asset('theme-light.css') ?>">
     <meta name="csrf-token" content="<?= htmlspecialchars(kodeweb_csrf_token()) ?>">
     
     <!-- PWA configuration -->
     <link rel="manifest" href="manifest.json?v=<?= urlencode($app_version) ?>">
     <meta name="theme-color" content="#140523">
+    <script src="<?= kw_asset('app/theme.js') ?>" data-theme="<?= kw_interface_theme() ?>"></script>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">

@@ -21,7 +21,8 @@ const gitLog = {
 };
 
 function gitLaneColor(i) {
-    return GIT_LANE_COLORS[i % GIT_LANE_COLORS.length];
+    i %= GIT_LANE_COLORS.length;
+    return `var(--lane-${i + 1}, ${GIT_LANE_COLORS[i]})`; // the light theme has darker lanes
 }
 
 function gitRelativeTime(ts) {

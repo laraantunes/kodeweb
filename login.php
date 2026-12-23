@@ -75,11 +75,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>KodeWeb - Login</title>
     <link rel="icon" type="image/svg+xml" href="logo.svg">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="<?= kw_asset('style.css') ?>">
+    <link rel="stylesheet" href="<?= kw_asset('theme-light.css') ?>">
     
     <!-- PWA configuration -->
     <link rel="manifest" href="manifest.json?v=<?= urlencode($app_version ?? 'v3.13.0') ?>">
     <meta name="theme-color" content="#140523">
+    <script src="<?= kw_asset('app/theme.js') ?>" data-theme="<?= kw_interface_theme() ?>"></script>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -98,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             border-radius: 8px;
             padding: 30px;
             width: 380px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+            box-shadow: 0 4px 20px rgb(var(--shadow-rgb, 0 0 0) / calc(0.5 * var(--shadow-k, 1)));
             text-align: center;
         }
         .login-card img {

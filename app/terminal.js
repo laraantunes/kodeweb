@@ -730,7 +730,7 @@ function openOptionsModal() {
 }
 
 function switchOptionsTab(tab) {
-    const tabs = ['conn', 'env', 'editor', 'user', 'plugins', 'about'];
+    const tabs = ['conn', 'env', 'interface', 'editor', 'user', 'plugins', 'about'];
     tabs.forEach(t => {
         const btn = document.getElementById(`options-tab-${t}-btn`);
         const view = document.getElementById(`options-${t}-view`);
@@ -744,7 +744,9 @@ function switchOptionsTab(tab) {
         }
     });
 
-    if (tab === 'editor') {
+    if (tab === 'interface') {
+        document.getElementById('options-interface-theme').value = KodeWebTheme.get();
+    } else if (tab === 'editor') {
         const themeSelect = document.getElementById('options-editor-theme');
         if (themeSelect && window.EDITOR_THEME) {
             themeSelect.value = window.EDITOR_THEME;
@@ -759,6 +761,25 @@ function switchOptionsTab(tab) {
         document.getElementById('options-editor-editorconfig').checked = !!p.editorconfig;
     } else if (tab === 'plugins') {
         loadPluginsConfig();
+    }
+}
+
+/** Applies the theme right away and keeps the choice on the server; goes back if it cannot be saved. */
+async function saveInterfaceTheme(theme) {
+    const previous = KodeWebTheme.get();
+    KodeWebTheme.set(theme);
+    try {
+        const formData = new FormData();
+        formData.append('action', 'save_interface_theme');
+        formData.append('theme', theme);
+        const response = await fetch(getApiUrl('save_interface_theme'), { method: 'POST', body: formData });
+        const data = await response.json();
+        if (!data.success) throw new Error(data.message || data.error || 'Resposta inválida do servidor.');
+        showToast('Tema da interface salvo.', 'success');
+    } catch (err) {
+        KodeWebTheme.set(previous);
+        document.getElementById('options-interface-theme').value = previous;
+        showToast('Erro ao salvar o tema da interface: ' + err.message, 'error');
     }
 }
 

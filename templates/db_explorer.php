@@ -72,7 +72,7 @@
                         <input type="text" id="db-data-search-query" class="form-input" placeholder="SELECT * FROM tabela LIMIT 5" />
                         <button class="btn btn-primary btn-sm" id="db-data-run-query-btn">Filtrar</button>
                     </div>
-                    <button class="btn btn-sm" id="db-data-add-row-btn" style="background-color: var(--accent-success); border-color: var(--accent-success); color: #0b0114;">+ Inserir Registro</button>
+                    <button class="btn btn-sm" id="db-data-add-row-btn" style="background-color: var(--accent-success); border-color: var(--accent-success); color: var(--on-accent, #0b0114);">+ Inserir Registro</button>
                 </div>
                 
                 <div class="db-data-grid-container" id="db-data-grid-container">

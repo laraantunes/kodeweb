@@ -191,6 +191,15 @@ try {
             echo json_encode(['success' => true]);
             break;
 
+        case 'save_interface_theme':
+            $theme = $_POST['theme'] ?? '';
+            if (!in_array($theme, ['dark', 'light', 'auto'], true)) throw new Exception('Tema inválido.');
+            $user_settings = kw_user_settings();
+            $user_settings['interface'] = ['theme' => $theme];
+            kw_save_user_settings($user_settings);
+            echo json_encode(['success' => true]);
+            break;
+
         case 'save_editor_theme':
             $theme = $_POST['theme'] ?? 'dracula';
             if ($theme === 'darcula') $theme = 'dracula';

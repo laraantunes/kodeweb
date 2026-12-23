@@ -12,6 +12,7 @@ Versão desktop em [KodeWeb IDE Desktop](https://github.com/laraantunes/kodeweb-
 ## ✨ Funcionalidades Principais
 
 *   **Editor de Código Ace**: Integrado via CDN com tema Darcula, autocomplete inteligente e suporte a realce de sintaxe para dezenas de linguagens e atalhos globais de salvamento.
+*   **Tema da Interface**: Escuro, claro ou automático (acompanha o sistema), em **Opções › Interface**. O tema do editor é escolhido à parte, na aba **Editor**.
 *   **Gerenciador de Arquivos**: Árvore de arquivos carregada sob demanda. Suporta criação, renomeação, deleção e drag-and-drop de arquivos locais para upload no servidor.
 *   **Busca no Conteúdo (`Ctrl+Shift+F`)**: Procure texto em todos os arquivos do projeto, com diferenciar maiúsculas, palavra inteira, expressão regular e filtros de pastas/arquivos (incluir e excluir). Os resultados aparecem agrupados por arquivo e abrem na linha certa; **Substituir tudo** pede confirmação antes de gravar.
 *   **Abrir Arquivo Rápido (`Ctrl+P`)**: Busca aproximada pelo nome e pelo caminho (ex.: `apifil` encontra `api/files.php`). Também pelo ícone 🔍 da barra superior.

@@ -1,6 +1,6 @@
 <?php
 
-$app_version = "v3.21.1";
+$app_version = "v3.22.0";
 
 if (!function_exists('kw_is_desktop')) {
     function kw_is_desktop() {
@@ -63,6 +63,13 @@ if (file_exists($env_file)) {
             $local = ($env['LOCAL_ENV'] == '1');
         }
     }
+}
+
+/** Interface theme (Opções › Interface): 'dark', 'light' or 'auto'. Read without the YAML library, so the login can use it. */
+function kw_interface_theme() {
+    $file = kw_data_dir() . '/user-settings.yaml';
+    $yaml = is_file($file) ? (string)@file_get_contents($file) : '';
+    return preg_match('/^interface:\s*\n\s+theme:\s*[\'"]?(dark|light|auto)\b/m', $yaml, $m) ? $m[1] : 'dark';
 }
 
 /** Asset URL that only changes when the file changes (keeps browser/PWA cache valid). */

@@ -1,0 +1,60 @@
+/* Light theme of the interface. The dark theme is the default and lives in style.css, where the
+   fixed colours are written as var(--name, dark value): only the light values are defined here. */
+html[data-theme="light"] {
+    color-scheme: light;
+
+    --bg-primary: #f6f4fa;
+    --bg-secondary: #ffffff;
+    --bg-active: #e9def5;
+    --bg-hover: #efe8f7;
+    --bg-input: #ffffff;
+    --border-color: rgba(44, 20, 74, 0.16);
+    --border-input: rgba(44, 20, 74, 0.28);
+    --text-primary: #2b2140;
+    --text-muted: #625a70;
+    --text-active: #150b26;
+    --accent: #8a00bd;
+    --accent-hover: #7200a0;
+    --accent-success: #15752f;
+    --accent-error: #c8003f;
+    --accent-rgb: 138 0 189;
+    --accent2-rgb: 21 117 47;
+    --accent3-rgb: 200 0 63;
+
+    --tint: 44 20 74;
+    --shadow-rgb: 44 20 74;
+    --shadow-k: .4;
+    --well: rgba(44, 20, 74, .04);
+    --scrim: rgba(31, 23, 48, .5);
+    --paper-1: #faf8fc;
+    --paper-2: #ebe6f3;
+    --line-1: #ddd6e6;
+    --on-accent: #ffffff;
+    --ink-1: #1f1730;
+    --ink-4: #6b6279;
+    --ink-red: #b91c1c;
+    --ink-amber: #8a5200;
+    --ink-green: #15752f;
+    --ink-sky: #0369a1;
+    --ink-blue: #1d5fc2;
+    --ink-pink: #be185d;
+
+    --lane-1: #8a00bd;
+    --lane-2: #0077a8;
+    --lane-3: #15803d;
+    --lane-4: #a65f00;
+    --lane-5: #c2256d;
+    --lane-6: #4a58d0;
+    --lane-7: #0f766e;
+    --lane-8: #c2410c;
+}
+
+/* Low-contrast details that need more than the shared veils to be seen on white. */
+html[data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(44, 20, 74, .24); }
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover { background: rgba(44, 20, 74, .4); }
+
+/* The editor has its own theme: a dark one keeps dark scrollbars. */
+html[data-theme="light"] .ace_editor.ace_dark { color-scheme: dark; }
+html[data-theme="light"] .ace_editor.ace_dark ::-webkit-scrollbar-track { background: transparent; }
+html[data-theme="light"] .ace_editor.ace_dark ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .2); }
+html[data-theme="light"] .ace_editor.ace_dark ::-webkit-scrollbar-corner { background: transparent; }

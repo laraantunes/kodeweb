@@ -6,15 +6,15 @@
 .kwlz-open { text-decoration: none; }
 .kwlz-add { padding: 8px 12px; border-bottom: 1px solid var(--border-color); flex-shrink: 0; }
 .kwlz-add .form-input { width: 100%; }
-.kwlz-item { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 13px; border-bottom: 1px solid rgba(255, 255, 255, .04); flex-wrap: wrap; }
-.kwlz-item:hover { background: rgba(255, 255, 255, .03); }
+.kwlz-item { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 13px; border-bottom: 1px solid rgb(var(--tint, 255 255 255) / 0.04); flex-wrap: wrap; }
+.kwlz-item:hover { background: rgb(var(--tint, 255 255 255) / 0.03); }
 .kwlz-item.done .kwlz-title { text-decoration: line-through; color: var(--text-muted); }
 .kwlz-toggle { width: 15px; height: 15px; margin: 0; flex-shrink: 0; cursor: pointer; accent-color: var(--accent); }
 .kwlz-title { flex: 1 1 220px; min-width: 0; color: var(--text-primary); word-break: break-word; }
 .kwlz-tag, .kwlz-status-pill, .kwlz-due { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--bg-active); color: var(--text-muted); white-space: nowrap; }
-.kwlz-status-pill { background: rgba(58, 160, 255, .14); color: #8cc8ff; }
-.kwlz-due.today { background: rgba(255, 176, 32, .16); color: #ffc75e; }
-.kwlz-due.late { background: rgba(255, 0, 85, .16); color: #ff8fb0; }
+.kwlz-status-pill { background: rgba(58, 160, 255, .14); color: var(--ink-blue, #8cc8ff); }
+.kwlz-due.today { background: rgba(255, 176, 32, .16); color: var(--ink-amber, #ffc75e); }
+.kwlz-due.late { background: rgb(var(--accent3-rgb, 255 0 85) / 0.16); color: var(--ink-pink, #ff8fb0); }
 .kwlz-meta { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .kwlz-file { border: 1px solid var(--border-color); background: transparent; color: var(--text-muted); font: inherit; font-size: 11px; font-family: 'Fira Code', monospace; padding: 1px 7px; border-radius: 4px; cursor: pointer; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .kwlz-file:hover { color: var(--text-active); border-color: var(--accent); }
