@@ -75,7 +75,7 @@
                     <label class="form-label">Token de acesso</label>
                     <input type="password" class="form-input kwlz-token" autocomplete="off" spellcheck="false"
                         placeholder="${a.configured ? 'Salvo: lzt_…' + esc(a.hint) + ' (deixe vazio para manter)' : 'lzt_…'}">
-                    <div class="kw-plugin-option-help">No Lizta: menu do perfil › Tokens de acesso › Criar. O token fica criptografado no servidor da IDE.</div>
+                    <div class="kw-plugin-option-help">No Lizta: menu do perfil › Preferências › Tokens de acesso › Criar. O token fica criptografado no servidor da IDE.</div>
                 </div>
                 <div class="kwlz-connect-status">${a.configured && a.user ? 'Conectado como <strong>' + esc(a.user.name) + '</strong> (' + esc(a.user.email) + ').' : ''}</div>
                 <div class="form-actions">
@@ -130,7 +130,7 @@
         if (!auth.configured) {
             container.innerHTML = `<div class="kw-ptab"><div class="kw-ptab-body kwlz-setup">
                 <h3>${logo()} Conectar ao Lizta</h3>
-                <p>Crie um token no Lizta (menu do perfil › Tokens de acesso) e cole aqui. Depois é possível criar itens a partir de um TODO, de uma linha ou de um trecho selecionado (Ctrl+Alt+L) e acompanhar a lista de cada projeto nesta aba.</p>
+                <p>Crie um token no Lizta (menu do perfil › Preferências › Tokens de acesso) e cole aqui. Depois é possível criar itens a partir de um TODO, de uma linha ou de um trecho selecionado (Ctrl+Alt+L) e acompanhar a lista de cada projeto nesta aba.</p>
                 <div class="kwlz-setup-form"></div></div></div>`;
             connectForm(container.querySelector('.kwlz-setup-form'));
             return;

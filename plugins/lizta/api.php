@@ -64,7 +64,7 @@ $call = function ($url, $token, $method, $path, $body = null) {
 };
 
 $fail = function ($status, $json) {
-    if ($status === 401) throw new Exception('O Lizta recusou o token (revogado ou inválido). Crie outro em Lizta › menu do perfil › Tokens de acesso.');
+    if ($status === 401) throw new Exception('O Lizta recusou o token (revogado ou inválido). Crie outro em Lizta › menu do perfil › Preferências › Tokens de acesso.');
     if ($status === 422 && !empty($json['errors'])) {
         $first = reset($json['errors']);
         throw new Exception(is_array($first) ? (string)reset($first) : (string)$first);

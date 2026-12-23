@@ -2,11 +2,11 @@ name: Lizta
 icon: "📋"
 icon_image: img/lizta.svg
 description: "Liga a IDE ao Lizta com um token de acesso: cria itens a partir de um TODO, de uma linha ou de um trecho selecionado, com o link de volta para o arquivo e a linha, e mostra numa aba os itens da lista de cada projeto. Conheça o Lizta: https://lizta.laralabstools.app.br"
-version: 1.0.0
+version: 1.0.1
 creator: Laralabs
 requires:
   - ext-curl
-notes: "O token fica criptografado no servidor da IDE, como as conexões, e as chamadas ao Lizta saem dele. Crie o token no Lizta, no menu do perfil › Tokens de acesso."
+notes: "O token fica criptografado no servidor da IDE, como as conexões, e as chamadas ao Lizta saem dele. Crie o token no Lizta, no menu do perfil › Preferências › Tokens de acesso."
 js:
   - js/lizta.js
 css:
