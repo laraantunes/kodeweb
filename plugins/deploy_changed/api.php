@@ -101,6 +101,14 @@ switch ($action) {
                 if (isset($current[$rel])) $changes[$rel] = 'A';
             }
             $first = false;
+        } elseif ($mode === 'all') {
+            // Resend: the whole folder; 'S' is what the record says is already on the server.
+            $manifest = $load_manifest();
+            $first = $manifest === null;
+            $sent = $manifest['files'] ?? [];
+            foreach ($current as $rel => $info) {
+                $changes[$rel] = !isset($sent[$rel]) ? 'A' : ($sent[$rel] === $info ? 'S' : 'M');
+            }
         } else {
             $manifest = $load_manifest();
             $first = $manifest === null;

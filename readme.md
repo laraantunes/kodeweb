@@ -42,7 +42,7 @@ Versão desktop em [KodeWeb IDE Desktop](https://github.com/laraantunes/kodeweb-
     *   **🩺 Erros ao salvar**: roda `php -l` ao salvar um `.php` e marca a linha com erro; pode perguntar, salvar e marcar ou não salvar.
     *   **🛠️ Artisan e rotas**: botões para os comandos do dia a dia (configuráveis), campo para qualquer comando e a lista de rotas com busca; clicar numa rota abre o controller no método.
     *   **✨ Formatar documento** (`Shift+Alt+F`): Prettier para JS, TS, CSS, HTML, JSON, Markdown e YAML (usa o `.prettierrc` do projeto) e o Pint ou php-cs-fixer do projeto para PHP; opcionalmente ao salvar.
-    *   **🚀 Enviar alterados**: perfis com pasta do workspace, conexão FTP/SFTP e pasta no servidor; lista o que mudou desde o último envio ou desde um commit, para conferir e enviar.
+    *   **🚀 Enviar alterados**: perfis com pasta do workspace, conexão FTP/SFTP e pasta no servidor; lista o que mudou desde o último envio ou desde um commit, para conferir e enviar. A pasta no servidor pode ser escolhida numa árvore da própria conexão, e o 🔁 Reenviar lista a pasta inteira, inclusive o que já foi enviado.
     *   **🔑 .env lado a lado**: compara o `.env` com o `.env.example` de cada projeto (faltando, sobrando, valor diferente), esconde os segredos e copia as chaves que faltam.
     *   **📌 TODO e FIXME**: lista as marcações do workspace ou de uma pasta, agrupadas por arquivo; as marcações e o que ignorar são configuráveis.
     *   **✂️ Snippets**: atalhos com Tab para PHP, Laravel, Livewire, Blade, JavaScript, HTML e CSS, editáveis em ⚙️ Configurar.

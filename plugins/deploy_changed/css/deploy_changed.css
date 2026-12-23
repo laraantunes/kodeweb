@@ -10,6 +10,7 @@
 .kwdep-A .kwdep-status { color: var(--ink-green, #7ee2a8); }
 .kwdep-M .kwdep-status { color: var(--ink-amber, #ffc75e); }
 .kwdep-D .kwdep-status { color: var(--ink-pink, #ff8fb0); }
+.kwdep-S .kwdep-status { color: var(--text-muted); }
 .kwdep-D .kwdep-path { text-decoration: line-through; color: var(--text-muted); }
 .kwdep-path { flex: 1; min-width: 0; font-family: 'Fira Code', monospace; word-break: break-all; }
 .kwdep-size { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
@@ -40,4 +41,5 @@
 .kwdep-picker-add { padding: 1px 8px !important; font-size: 11px !important; }
 .kwdep-picker-off .kwdep-picker-name { color: var(--text-muted); text-decoration: line-through; }
 .kwdep-picker-add:disabled { opacity: .5; cursor: default; }
+.kwdep-picker-current .kwdep-picker-name { color: var(--accent); font-weight: 600; }
 .kwdep-picker-empty { padding: 6px 10px; font-size: 12px; color: var(--text-muted); }
