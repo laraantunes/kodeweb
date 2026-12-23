@@ -207,29 +207,90 @@ function connect_ssh($connInfo) {
     return $ssh;
 }
 
+/** Records a failed FTP connection in data/ftp_error.log and returns PHP's message. */
+function kw_ftp_log($label) {
+    $error = error_get_last();
+    $msg = $error ? $error['message'] : "Desconhecido";
+    @file_put_contents(kw_data_dir() . '/ftp_error.log', date('Y-m-d H:i:s') . " - $label: $msg\n", FILE_APPEND);
+    return $msg;
+}
+
+/**
+ * Opens an FTP connection. $connInfo['encryption']:
+ *   'tls'   explicit FTPS, never falls back to plain FTP;
+ *   'none'  plain FTP;
+ *   not set (saved before the option existed): TLS when the server offers it, plain otherwise.
+ * PHP's ftp extension doesn't check the server's certificate.
+ */
 function connect_ftp($connInfo) {
     $host = $connInfo['host'];
     $port = !empty($connInfo['port']) ? (int)$connInfo['port'] : 21;
     $username = $connInfo['username'];
     $password = $connInfo['password'];
+    $encryption = $connInfo['encryption'] ?? 'auto';
     
     if (!function_exists('ftp_connect')) {
         throw new Exception("Extensão FTP não está habilitada no PHP.");
     }
+    if ($encryption === 'tls' && !function_exists('ftp_ssl_connect')) {
+        throw new Exception("O PHP deste servidor não tem suporte a FTP com TLS (extensão openssl).");
+    }
     
-    $ftp = @ftp_connect($host, $port, 10);
-    if (!$ftp) {
-        $error = error_get_last();
-        $msg = $error ? $error['message'] : "Desconhecido";
-        @file_put_contents(kw_data_dir() . '/ftp_error.log', date('Y-m-d H:i:s') . " - Connect Error ($host:$port): $msg\n", FILE_APPEND);
-        throw new Exception("Não foi possível conectar ao servidor FTP $host:$port.");
+    $connectError = "Não foi possível conectar ao servidor FTP $host:$port.";
+    $loginError = "Falha na autenticação FTP para o usuário $username.";
+    
+    if ($encryption !== 'none' && function_exists('ftp_ssl_connect')) {
+        $ftp = @ftp_ssl_connect($host, $port, 10);
+        if (!$ftp) {
+            kw_ftp_log("Connect Error ($host:$port)");
+            throw new Exception($connectError);
+        }
+        error_clear_last();
+        if (@ftp_login($ftp, $username, $password)) {
+            // Without PROT P the login is encrypted but the files are not.
+            if ($encryption === 'tls' && !preg_match('/^2/', (string)(@ftp_raw($ftp, 'PROT P')[0] ?? ''))) {
+                @ftp_close($ftp);
+                throw new Exception("O servidor FTP $host não aceita criptografar a transferência dos arquivos.");
+            }
+            ftp_pasv($ftp, true);
+            return $ftp;
+        }
+        kw_ftp_log("TLS Login Error ($username@$host)");
+        @ftp_close($ftp);
+        
+        // TLS is negotiated inside ftp_login(), so ask the server whether the TLS or the login failed.
+        $ftp = @ftp_connect($host, $port, 10);
+        if (!$ftp) {
+            kw_ftp_log("Connect Error ($host:$port)");
+            throw new Exception($connectError);
+        }
+        $reply = (string)(@ftp_raw($ftp, 'AUTH TLS')[0] ?? '');
+        if (!preg_match('/^5/', $reply)) {
+            @ftp_close($ftp);
+            throw new Exception(strpos($reply, '234') === 0
+                ? "$loginError Confira o usuário e a senha; se estiverem certos, a negociação TLS com o servidor falhou."
+                : $connectError);
+        }
+        if ($encryption === 'tls') {
+            @ftp_close($ftp);
+            throw new Exception("O servidor FTP $host:$port não oferece criptografia (TLS).");
+        }
+        // Old connection to a server without TLS: go on with this plain connection.
+    } else {
+        $ftp = @ftp_connect($host, $port, 10);
+        if (!$ftp) {
+            kw_ftp_log("Connect Error ($host:$port)");
+            throw new Exception($connectError);
+        }
     }
     
     if (!@ftp_login($ftp, $username, $password)) {
-        $error = error_get_last();
-        $msg = $error ? $error['message'] : "Desconhecido";
-        @file_put_contents(kw_data_dir() . '/ftp_error.log', date('Y-m-d H:i:s') . " - Login Error ($username@$host): $msg\n", FILE_APPEND);
-        throw new Exception("Falha na autenticação FTP para o usuário $username.");
+        $msg = kw_ftp_log("Login Error ($username@$host)");
+        @ftp_close($ftp);
+        if ($encryption === 'none' && preg_match('/\b(TLS|SSL|encrypt\w*|cleartext)\b/i', $msg)) {
+            throw new Exception("O servidor FTP $host exige criptografia. Edite a conexão e escolha FTP com TLS (FTPS).");
+        }
+        throw new Exception($loginError);
     }
     
     ftp_pasv($ftp, true);

@@ -154,6 +154,18 @@ function switchFtpModalTab(tabId, reset = false) {
     }
 }
 
+// The form's "protocol" joins two saved fields: protocol (ftp/sftp) and encryption (tls/none).
+function ftpFormProtocol(conn) {
+    if (conn.protocol === 'sftp') return 'sftp';
+    return conn.encryption === 'none' ? 'ftp' : 'ftps';
+}
+
+function appendFtpProtocol(formData) {
+    const value = document.getElementById("ftp-protocol").value;
+    formData.append("protocol", value === 'sftp' ? 'sftp' : 'ftp');
+    if (value !== 'sftp') formData.append("encryption", value === 'ftps' ? 'tls' : 'none');
+}
+
 async function loadFtpConnections() {
     const ul = document.getElementById("ftp-connections-list");
     ul.innerHTML = '<li style="color:var(--text-muted); font-size:12px; text-align:center; padding:15px;">Carregando conexões...</li>';
@@ -183,7 +195,7 @@ async function loadFtpConnections() {
             const infoDiv = document.createElement("div");
             infoDiv.innerHTML = `
                 <div style="font-weight: 500; font-size: 13px;">${escapeHTML(conn.name)}</div>
-                <div class="db-conn-meta">${conn.protocol === 'sftp' ? 'sftp://' : ''}${escapeHTML(conn.username)}@${escapeHTML(conn.host)}:${escapeHTML(String(conn.port || (conn.protocol === 'sftp' ? 22 : 21)))}</div>
+                <div class="db-conn-meta">${conn.protocol === 'sftp' ? 'sftp://' : conn.encryption === 'tls' ? 'ftps://' : conn.encryption === 'none' ? 'ftp://' : ''}${escapeHTML(conn.username)}@${escapeHTML(conn.host)}:${escapeHTML(String(conn.port || (conn.protocol === 'sftp' ? 22 : 21)))}</div>
             `;
             li.appendChild(infoDiv);
             
@@ -204,7 +216,7 @@ async function loadFtpConnections() {
                 document.getElementById("ftp-conn-id").value = conn.id;
                 document.getElementById("ftp-conn-name").value = conn.name;
                 document.getElementById("ftp-host").value = conn.host;
-                document.getElementById("ftp-protocol").value = conn.protocol === 'sftp' ? 'sftp' : 'ftp';
+                document.getElementById("ftp-protocol").value = ftpFormProtocol(conn);
                 document.getElementById("ftp-port").placeholder = conn.protocol === 'sftp' ? '22' : '21';
                 document.getElementById("ftp-port").value = conn.port || "";
                 document.getElementById("ftp-username").value = conn.username;
@@ -237,7 +249,7 @@ async function saveFtpConnection() {
     const formData = new FormData();
     formData.append("action", "ftp_connection_save");
     formData.append("id", id);
-    formData.append("protocol", document.getElementById("ftp-protocol").value);
+    appendFtpProtocol(formData);
     formData.append("name", name);
     formData.append("host", host);
     formData.append("port", port);
@@ -277,7 +289,7 @@ async function testFtpConnection() {
     
     const formData = new FormData();
     formData.append("action", "ftp_test");
-    formData.append("protocol", document.getElementById("ftp-protocol").value);
+    appendFtpProtocol(formData);
     formData.append("id", document.getElementById("ftp-conn-id").value);
     formData.append("host", host);
     formData.append("port", port);

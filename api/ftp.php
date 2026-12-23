@@ -33,6 +33,7 @@ try {
             $name = $_POST['name'] ?? '';
             $host = $_POST['host'] ?? '';
             $protocol = ($_POST['protocol'] ?? 'ftp') === 'sftp' ? 'sftp' : 'ftp';
+            $encryption = in_array($_POST['encryption'] ?? '', ['tls', 'none'], true) ? $_POST['encryption'] : null;
             $port = $_POST['port'] ?? '';
             if ($port === '') $port = $protocol === 'sftp' ? '22' : '21';
             $username = $_POST['username'] ?? '';
@@ -68,6 +69,9 @@ try {
                 'username' => $username,
                 'password' => $password
             ];
+            if ($protocol === 'ftp' && $encryption !== null) {
+                $connectionData['encryption'] = $encryption;
+            }
             
             $connections_dir = kw_connections_dir();
             if (!is_dir($connections_dir)) {
@@ -106,6 +110,7 @@ try {
             }
             $fs = connect_remote_fs([
                 'protocol' => $protocol,
+                'encryption' => in_array($_POST['encryption'] ?? '', ['tls', 'none'], true) ? $_POST['encryption'] : null,
                 'host' => $_POST['host'] ?? '',
                 'port' => $_POST['port'] ?? '',
                 'username' => $_POST['username'] ?? '',

@@ -26,7 +26,8 @@
                 <div class="form-group">
                     <label class="form-label" for="ftp-protocol">Protocolo</label>
                     <select class="form-input" id="ftp-protocol" onchange="document.getElementById('ftp-port').placeholder = this.value === 'sftp' ? '22' : '21'">
-                        <option value="ftp">FTP</option>
+                        <option value="ftps">FTP com TLS (FTPS)</option>
+                        <option value="ftp">FTP sem criptografia</option>
                         <option value="sftp">SFTP (pelo SSH)</option>
                     </select>
                 </div>

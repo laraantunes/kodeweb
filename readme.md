@@ -31,7 +31,7 @@ Versão desktop em [KodeWeb IDE Desktop](https://github.com/laraantunes/kodeweb-
     *   **Autocompletar** com nomes de tabelas e colunas do banco selecionado (inclusive depois de `alias.`).
     *   **Histórico** das consultas executadas e **exportação** do resultado em CSV ou `INSERT`.
     *   Interface elegante para listar, editar e gerenciar as conexões.
-*   **Cliente FTP e SFTP Embutido**: Salve conexões FTP ou SFTP (via `phpseclib3`, sem extensão extra) e navegue/edite arquivos de servidores remotos diretamente no KodeWeb como se fossem locais.
+*   **Cliente FTP, FTPS e SFTP Embutido**: Salve conexões FTP com TLS (FTPS explícito, o padrão), FTP sem criptografia ou SFTP (via `phpseclib3`, sem extensão extra) e navegue/edite arquivos de servidores remotos diretamente no KodeWeb como se fossem locais.
 *   **Funciona no Celular**: Em telas pequenas a IDE ganha uma barra inferior (Arquivos, Editor, Terminal, Git e Banco) e um menu com os outros painéis. Instalada como app no Android, recebe arquivos e textos pelo **Compartilhar**.
 *   **Integração com o KodeWeb Explorer**: Com o [KodeWeb Explorer](https://github.com/laraantunes/kodewebexplorer) instalado na mesma hospedagem, **Abrir na IDE** no Explorer abre o arquivo direto aqui.
 *   **Busca Global Avançada**: Encontre qualquer termo ou expressão dentro do seu projeto inteiro através do atalho rápido de busca em arquivos.
@@ -64,7 +64,7 @@ Versão desktop em [KodeWeb IDE Desktop](https://github.com/laraantunes/kodeweb-
 3.  **Extensões do PHP**:
     *   `openssl` (necessária para criptografia das credenciais).
     *   `pdo` e drivers (ex: `pdo_mysql`, `pdo_pgsql`, `pdo_sqlite`) para banco de dados.
-    *   `ftp` (para conexões FTP; o SFTP usa a `phpseclib3` incluída).
+    *   `ftp` e `openssl` (para conexões FTP com TLS; o SFTP usa a `phpseclib3` incluída).
     *   Habilitação das funções shell (`shell_exec`, `exec`, `proc_open`) para funcionamento do Git e Terminal local.
     *   (O terminal SSH utiliza internamente a biblioteca `phpseclib3`, não exigindo extensões nativas extras).
 
