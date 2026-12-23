@@ -26,7 +26,8 @@ function kw_iterm_instance_id(): string {
  * or 'other' (another install's server, an older server without /kw-instance, any other program).
  */
 function kw_iterm_probe(int $port, string $instanceId): string {
-    $conn = @fsockopen('127.0.0.1', $port, $errno, $errstr, 1);
+    // Local connections are accepted at once; Windows would spend the whole timeout on each free port.
+    $conn = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.25);
     if (!is_resource($conn)) return 'free';
     stream_set_timeout($conn, 2);
     fwrite($conn, "GET /kw-instance HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nConnection: close\r\n\r\n");
@@ -44,27 +45,38 @@ function kw_iterm_probe(int $port, string $instanceId): string {
     return preg_match('/kw-instance:' . $instanceId . ' (go|php)/', $response, $m) ? $m[1] : 'other';
 }
 
-/** PHP CLI binary and arguments for server.php (also under FrankenPHP, the desktop app). */
+/**
+ * PHP CLI binary and arguments for server.php. PHP_BINARY alone is not enough: under Apache on
+ * Windows (XAMPP) it is httpd.exe, which would stay open without ever listening on the port.
+ */
 function kw_iterm_php_command(bool $isWin): array {
+    $server = __DIR__ . DIRECTORY_SEPARATOR . 'server.php';
+    $binary = defined('PHP_BINARY') ? (string)PHP_BINARY : '';
     $phpBin = 'php';
-    if (defined('PHP_BINARY') && PHP_BINARY !== '' && strpos(strtolower(PHP_BINARY), 'lsphp') === false && strpos(strtolower(PHP_BINARY), 'php-fpm') === false) {
-        $phpBin = PHP_BINARY;
+    if (function_exists('kw_php_cli')) {
+        $phpBin = kw_php_cli();
+    } elseif (preg_match('/^php[\d.]*(\.exe)?$/i', basename($binary))) {
+        $phpBin = $binary;
     }
-    $args = [];
-    if (stripos(basename($phpBin), 'frankenphp') === 0) {
-        $sibling = dirname($phpBin) . DIRECTORY_SEPARATOR . ($isWin ? 'php.exe' : 'php');
-        if (is_file($sibling)) {
-            $phpBin = $sibling;
-        } else {
-            $args[] = 'php-cli';
-        }
+    // FrankenPHP (the desktop app) without a php binary next to it runs scripts by itself.
+    if ($phpBin === 'php' && stripos(basename($binary), 'frankenphp') === 0) {
+        return [$binary, ['php-cli', $server]];
     }
-    $args[] = __DIR__ . DIRECTORY_SEPARATOR . 'server.php';
-    return [$phpBin, $args];
+    return [$phpBin, [$server]];
 }
 
-/** Starts this install's server on $port in the background and records its pid. */
-function kw_iterm_start_server(int $port, bool $useGo): void {
+/** Stops a server that was started but never answered, so failed attempts do not pile up. */
+function kw_iterm_stop_server(int $pid): void {
+    if ($pid <= 0) return;
+    if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
+        @shell_exec('taskkill /F /PID ' . $pid . ' 2>NUL');
+    } else {
+        @shell_exec('kill ' . $pid . ' 2>/dev/null');
+    }
+}
+
+/** Starts this install's server on $port in the background, records its pid and returns it (0 if unknown). */
+function kw_iterm_start_server(int $port, bool $useGo): int {
     $isWin = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
     // The desktop app stops the server when it quits, by this pid.
     $pidFile = kw_data_dir() . DIRECTORY_SEPARATOR . 'terminal_server.pid';
@@ -85,8 +97,9 @@ function kw_iterm_start_server(int $port, bool $useGo): void {
             . ' -WorkingDirectory ' . $psQuote(dirname(__DIR__, 2)) . ' -WindowStyle Hidden -PassThru; $p.Id';
         $utf16 = function_exists('mb_convert_encoding') ? mb_convert_encoding($psCommand, 'UTF-16LE', 'UTF-8') : iconv('UTF-8', 'UTF-16LE', $psCommand);
         $pid = trim((string)shell_exec('powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' . base64_encode($utf16)));
-        if (ctype_digit($pid)) @file_put_contents($pidFile, $pid);
-        return;
+        if (!ctype_digit($pid)) return 0;
+        @file_put_contents($pidFile, $pid);
+        return (int)$pid;
     }
 
     $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
@@ -106,6 +119,7 @@ function kw_iterm_start_server(int $port, bool $useGo): void {
         throw new Exception('Não foi possível iniciar o processo do terminal em background. Verifique se nohup está disponível.');
     }
     @file_put_contents($pidFile, $pid);
+    return (int)$pid;
 }
 
 /**
@@ -139,7 +153,7 @@ function kw_iterm_ensure_server(bool $useGo): int {
         throw new Exception('As portas ' . KW_ITERM_FIRST_PORT . '–' . (KW_ITERM_FIRST_PORT + KW_ITERM_PORT_COUNT - 1) . ' estão ocupadas por outros programas.');
     }
 
-    kw_iterm_start_server($free, $useGo);
+    $pid = kw_iterm_start_server($free, $useGo);
     for ($i = 0; $i < 20; $i++) {
         usleep(250000);
         if (in_array(kw_iterm_probe($free, $instanceId), $want, true)) {
@@ -147,6 +161,7 @@ function kw_iterm_ensure_server(bool $useGo): int {
             return $free;
         }
     }
+    kw_iterm_stop_server($pid);
     $isWin = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
     throw new Exception('O servidor do terminal não iniciou na porta ' . $free . ($isWin ? '.' : '. Veja data/terminal_server.log.'));
 }
