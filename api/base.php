@@ -23,6 +23,14 @@ define('WORKSPACE_ROOT', realpath($workspace_path) ?: $workspace_path);
 class KodeWebPathException extends Exception {}
 
 /**
+ * Uses "/" in a local path. Only on Windows: on Linux "\" is a valid character in a name,
+ * and turning a folder called "\" into "/" made "site/\" mean "site" (deleting one deleted the other).
+ */
+function kw_slashes($path) {
+    return DIRECTORY_SEPARATOR === '\\' ? str_replace('\\', '/', (string)$path) : (string)$path;
+}
+
+/**
  * Resolves a path relative to the workspace. Any ".." segment is refused, so the
  * result can never leave WORKSPACE_ROOT (no str_replace tricks like "....//").
  */
@@ -31,8 +39,12 @@ function get_absolute_path($relativePath) {
     if (strpos($relativePath, "\0") !== false) {
         throw new KodeWebPathException("Caminho inválido.");
     }
+    // ".." between backslashes is refused on every system, even where "\" is not a separator
+    if (preg_match('#(^|[\\\\/])\.\.([\\\\/]|$)#', $relativePath)) {
+        throw new KodeWebPathException("Caminho fora do workspace não é permitido.");
+    }
     $segments = [];
-    foreach (preg_split('#[\\\\/]+#', $relativePath) as $seg) {
+    foreach (preg_split('#/+#', kw_slashes($relativePath)) as $seg) {
         if ($seg === '' || $seg === '.') continue;
         // "..", and on Windows also ".. " or "...." (trailing dots/spaces are dropped by the OS)
         if ($seg === '..' || preg_match('/^[.\s]+$/', $seg)) {
@@ -70,7 +82,7 @@ function get_relative_path($absPath) {
     if (strpos($absPath, $root) !== 0) return '';
     // Always "/" (Windows gives "\\"): the IDE keys its tabs by this path, and the search
     // answers with "/", so mixed separators opened the same file twice.
-    return str_replace('\\', '/', ltrim(substr($absPath, strlen($root)), '/\\'));
+    return ltrim(kw_slashes(substr($absPath, strlen($root))), '/');
 }
 
 /** Path of a saved connection file. The id is checked so it cannot point elsewhere. */

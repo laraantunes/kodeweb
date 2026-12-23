@@ -380,7 +380,8 @@ try {
             $filtered = [];
             $selectedDirs = [];
             foreach ($items as $item) {
-                $p = '/' . trim(str_replace('\\', '/', (string)($item['path'] ?? '')), '/');
+                // Remote path as it is: "\" is a valid name there, and "/site/\" must never become "/site".
+                $p = '/' . trim((string)($item['path'] ?? ''), '/');
                 if ($p === '/') continue;
                 $skip = false;
                 foreach ($selectedDirs as $d) {

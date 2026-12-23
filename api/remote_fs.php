@@ -112,7 +112,8 @@ function connect_remote_fs($connInfo) {
 function remote_mkdir_p(KodeWebRemoteFs $fs, $dir, array &$created = []) {
     $current = '';
     foreach (explode('/', $dir) as $part) {
-        if ($part === '' || $part === '.') continue;
+        // On Windows dirname("/index.html") is "\": without this a folder named "\" was created on the server.
+        if ($part === '' || $part === '.' || $part === '\\') continue;
         $current .= '/' . $part;
         if (isset($created[$current])) continue;
         $fs->mkdir($current);
